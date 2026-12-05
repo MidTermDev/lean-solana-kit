@@ -97,6 +97,11 @@ for (let p = 0; p + 6 < is.length; p++) {
     `.store 8 ${T} (.imm 0x0) 0x0`, `.alu true 0x0 ${O} (.imm 0x8)`, `.alu true 0x0 ${N} (.imm 0xffffffffffffffff)`, `.ja ${p}`];
   if (want.every((w, i) => is[p + i] === w) && new Set([N, T, B, O]).size === 4) zeros.push({ p, args: `${B} ${O} ${N} ${T}` });
 }
+// Each call of another program (sol_invoke_signed_c): the theorem then assumes what Spec/Cpi.lean's
+// CpiSeesContents says of the handler, on inputs laid out as the runtime does.
+const invokes = [];
+is.forEach((x, p) => { if (x === '.syscall 0xa22b9c85') invokes.push(p); });
+const cpi = invokes.length > 0;
 // Branches whose two paths meet again (a diamond, perhaps with diamonds inside): branch ↦ meeting point.
 const heads = new Set([...loops.map((l) => l.pc), ...ncalls.map((c) => c.p), ...walks.map((w) => w.pc), ...zeros.map((z) => z.p), ...slows.flatMap((c) => [c.q, c.p]), ...keys.map((k) => k.p)]), memo = new Map();
 const walk = (p) => {
@@ -142,12 +147,14 @@ theorem ${name}_walk_${w.pc} : SkipCallFact Built.${name}Is ${w.pc} ${w.args} :=
 theorem ${name}_ncall_${c.p} : NextCallAt Built.${name}Is ${c.p} ${c.args} := by simp [NextCallAt, NextFnAt]`).join('')}${zeros.map((z) => `
 theorem ${name}_zero_${z.p} : ZeroLoopAt Built.${name}Is ${z.p} ${z.args} := by simp [ZeroLoopAt]`).join('')}${slows.map((c) => `
 theorem ${name}_slow_${c.q} : SlowAt Built.${name}Is ${c.q} ${c.p} := by simp [SlowAt]
-theorem ${name}_div_${c.p} : DivLoopAt Built.${name}Is ${c.p} := by simp [DivLoopAt]`).join('')}
+theorem ${name}_div_${c.p} : DivLoopAt Built.${name}Is ${c.p} := by simp [DivLoopAt]`).join('')}${invokes.map((p) => `
+theorem ${name}_inv_${p} : InvokeAt Built.${name}Is ${p} := by simp [InvokeAt]`).join('')}
 
 set_option maxHeartbeats 0 in
 set_option maxRecDepth 200000 in
-theorem ${name}_refines : ${laid ? 'RefinesOn InputLaidOut' : 'Refines'} Built.${name} ${ns}.entrypoint := by
-  refine_auto ${name} ${ns} [${[...loops.map((l) => `${name}_loop_${l.pc}`), ...keys.map((k) => `${name}_key_${k.p}`), ...zeros.map((z) => `${name}_zero_${z.p}`), ...walks.map((w) => `${name}_walk_${w.pc}`), ...ncalls.map((c) => `${name}_ncall_${c.p}`)].join(', ')}]
-    [${joins.join(', ')}]${slows.length ? ` calls [${slows.map((c) => `${name}_slow_${c.q} ${name}_div_${c.p}`).join(', ')}]` : ''}${laid ? ' laid_out' : ''}
+theorem ${name}_refines : ${cpi ? 'RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler)'
+  : laid ? 'RefinesOn InputLaidOut' : 'Refines'} Built.${name} ${ns}.entrypoint := by
+  refine_auto ${name} ${ns} [${[...loops.map((l) => `${name}_loop_${l.pc}`), ...keys.map((k) => `${name}_key_${k.p}`), ...zeros.map((z) => `${name}_zero_${z.p}`), ...walks.map((w) => `${name}_walk_${w.pc}`), ...ncalls.map((c) => `${name}_ncall_${c.p}`), ...invokes.map((p) => `${name}_inv_${p}`)].join(', ')}]
+    [${joins.join(', ')}]${slows.length ? ` calls [${slows.map((c) => `${name}_slow_${c.q} ${name}_div_${c.p}`).join(', ')}]` : ''}${cpi ? ' cpi' : laid ? ' laid_out' : ''}
 
 end Spec.Auto`);

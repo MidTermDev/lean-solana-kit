@@ -1,4 +1,6 @@
 import Spec.Calls
+import Spec.AutoMem
+import Spec.Far
 
 /-!
 # What a called program sees
@@ -38,6 +40,58 @@ open LeanSVM
 /-- `n` bytes from `p`. -/
 def bytesAt (mem : UInt64 → UInt8) (p : UInt64) (n : Nat) : List UInt8 :=
   (List.range n).map fun i => mem (p + i.toUInt64)
+
+/-! What `cpiView` reads, the memory alone (`M.w*`), for `refine_auto`: a read past a write the numbers keep apart
+(`Far`) is a read of the memory before it; a read where a word was written, that word; a stack buffer, byte by byte. -/
+
+section far
+variable {m : UInt64 → UInt8} {a x : UInt64}
+theorem mw8_far {v : UInt8} (h : Far x 1 a 1) : M.w8 m a v x = m x := r8_w8_far (s := { mem := m }) h
+theorem r64w8_far {v : UInt8} (h : Far x 8 a 1) : memReadU64 (M.w8 m a v) x = memReadU64 m x :=
+  r64_w8_far (s := { mem := m }) h
+theorem bytesAt_w8_far {v : UInt8} {n : Nat} (h : Far x n a 1) : bytesAt (M.w8 m a v) x n = bytesAt m x n :=
+  List.map_congr_left fun _ hi => mem_w8_ne { mem := m } _ _ _ (by simpa using far_ne h (List.mem_range.mp hi) (j := 0) (by decide))
+theorem mw16_far {v : UInt16} (h : Far x 1 a 2) : M.w16 m a v x = m x := r8_w16_far (s := { mem := m }) h
+theorem r64w16_far {v : UInt16} (h : Far x 8 a 2) : memReadU64 (M.w16 m a v) x = memReadU64 m x :=
+  r64_w16_far (s := { mem := m }) h
+theorem bytesAt_w16_far {v : UInt16} {n : Nat} (h : Far x n a 2) : bytesAt (M.w16 m a v) x n = bytesAt m x n :=
+  List.map_congr_left fun _ hi => mem_w16_far { mem := m } _ _ _ fun _ hj => far_ne h (List.mem_range.mp hi) hj
+theorem mw32_far {v : UInt32} (h : Far x 1 a 4) : M.w32 m a v x = m x := r8_w32_far (s := { mem := m }) h
+theorem r64w32_far {v : UInt32} (h : Far x 8 a 4) : memReadU64 (M.w32 m a v) x = memReadU64 m x :=
+  r64_w32_far (s := { mem := m }) h
+theorem bytesAt_w32_far {v : UInt32} {n : Nat} (h : Far x n a 4) : bytesAt (M.w32 m a v) x n = bytesAt m x n :=
+  List.map_congr_left fun _ hi => mem_w32_far { mem := m } _ _ _ fun _ hj => far_ne h (List.mem_range.mp hi) hj
+theorem mw64_far {v : UInt64} (h : Far x 1 a 8) : M.w64 m a v x = m x := r8_w64_far (s := { mem := m }) h
+theorem r64w64_far {v : UInt64} (h : Far x 8 a 8) : memReadU64 (M.w64 m a v) x = memReadU64 m x :=
+  r64_w64_far (s := { mem := m }) h
+theorem bytesAt_w64_far {v : UInt64} {n : Nat} (h : Far x n a 8) : bytesAt (M.w64 m a v) x n = bytesAt m x n :=
+  List.map_congr_left fun _ hi => mem_w64_far { mem := m } _ _ _ fun _ hj => far_ne h (List.mem_range.mp hi) hj
+theorem mr64_w64_same {v : UInt64} : memReadU64 (M.w64 m a v) a = v := r64_w64_same m a v
+theorem w8_at {v : UInt8} : M.w8 m a v x = if x == a then v else m x := rfl
+theorem w16_at {v : UInt16} : M.w16 m a v x = M.w8 (M.w8 m a v.toUInt8) (a + 1) (v >>> 8).toUInt8 x := rfl
+theorem w32_at {v : UInt32} : M.w32 m a v x = M.w16 (M.w16 m a v.toUInt16) (a + 2) (v >>> 16).toUInt16 x := rfl
+theorem w64_at {v : UInt64} : M.w64 m a v x = M.w32 (M.w32 m a v.toUInt32) (a + 4) (v >>> 32).toUInt32 x := rfl
+theorem bytesAt_zero : bytesAt m x 0 = [] := rfl
+theorem toU64_lit (n : Nat) : n.toUInt64 = UInt64.ofNat n := rfl
+theorem rd64_mem (s : SvmState) (p : UInt64) : s.readU64 p = memReadU64 s.mem p := rfl
+theorem rd8_mem (s : SvmState) (p : UInt64) : s.readU8 p = s.mem p := rfl
+theorem bytesAt_succ (m : UInt64 → UInt8) (x : UInt64) (n : Nat) :
+    bytesAt m x (n + 1) = m x :: bytesAt m (x + 1) n := by
+  unfold bytesAt; rw [List.range_succ_eq_map]
+  simp only [List.map_cons, List.map_map]
+  congr 1
+  · simp
+  · apply List.map_congr_left; intro i _; simp only [Function.comp]
+    congr 1; rw [UInt64.add_assoc]; congr 1; apply UInt64.toNat_inj.mp; simp; omega
+theorem bytesAt_w8_succ {v : UInt8} {n : Nat} :
+    bytesAt (M.w8 m a v) x (n + 1) = M.w8 m a v x :: bytesAt (M.w8 m a v) (x + 1) n := bytesAt_succ _ _ _
+theorem bytesAt_w16_succ {v : UInt16} {n : Nat} :
+    bytesAt (M.w16 m a v) x (n + 1) = M.w16 m a v x :: bytesAt (M.w16 m a v) (x + 1) n := bytesAt_succ _ _ _
+theorem bytesAt_w32_succ {v : UInt32} {n : Nat} :
+    bytesAt (M.w32 m a v) x (n + 1) = M.w32 m a v x :: bytesAt (M.w32 m a v) (x + 1) n := bytesAt_succ _ _ _
+theorem bytesAt_w64_succ {v : UInt64} {n : Nat} :
+    bytesAt (M.w64 m a v) x (n + 1) = M.w64 m a v x :: bytesAt (M.w64 m a v) (x + 1) n := bytesAt_succ _ _ _
+end far
 
 /-- Each 16-byte `SolAccountMeta`: its key's bytes, writable and signer flags. -/
 def metaView (mem : UInt64 → UInt8) (metasPtr metasLen : UInt64) : List (List UInt8 × UInt8 × UInt8) :=
@@ -165,5 +219,49 @@ theorem invoke_agree {s1 s2 : SvmState} {ix1 ip1 il1 sp1 sl1 ix2 ip2 il2 sp2 sl2
         · exact hmem a ha
         · exact hag a ha
     exact key _ _ (hrc.trans (by rw [hh])) (fun a ha => (hmem a ha).trans (by rw [hh])) (hlen.trans (by rw [hh]))
+
+/-! ## A call of another program in a build and in its source, for `refine_auto` -/
+
+/-- The build calls `sol_invoke_signed_c` at `pc`. -/
+def InvokeAt (is : Array Insn) (pc : Nat) : Prop := is.getD pc .bad = .syscall 0xa22b9c85
+
+theorem invoke_ok (ix ip il sp sl : UInt64) (s : SvmState) :
+    ∃ rc M, sysInvokeSignedC ix ip il sp sl s = .ok rc { s with mem := M } := by
+  unfold sysInvokeSignedC
+  split
+  · exact ⟨1, s.mem, rfl⟩
+  · dsimp only
+    split
+    · exact ⟨_, s.mem, rfl⟩
+    · exact ⟨_, _, rfl⟩
+
+/-- The build's call as one step: its code `rc` and memory `M` kept as variables, with the call they came from. -/
+theorem invoke_step {is : Array Insn} {pc : Nat} (hi : InvokeAt is pc) {reg : Nat → UInt64} {fr : List Frame}
+    {env : SvmState} {o : Out} (h : Halts is ⟨reg, pc, fr, env⟩ o) :
+    ∃ rc M, sysInvokeSignedC (reg 1) (reg 2) (reg 3) (reg 4) (reg 5) env = .ok rc { env with mem := M } ∧
+      Halts is ⟨set reg 0 rc, pc + 1, fr, { env with mem := M }⟩ o := by
+  obtain ⟨rc, M, hI⟩ := invoke_ok (reg 1) (reg 2) (reg 3) (reg 4) (reg 5) env
+  refine ⟨rc, M, hI, ?_⟩
+  rw [halts_iff] at h
+  unfold InvokeAt at hi
+  simpa [step, hi, syscall, hI] using h
+
+/-- The source's call answered as the build's was (`hI`): under `CpiSeesContents`, on memories agreeing from the
+input region up, with invocations of the same contents whose account infos are `SerialInfo`, the same code and a
+memory `M'` that agrees with the build's `M` from the input region up. -/
+theorem src_invoke {sv e : SvmState} {M : UInt64 → UInt8} {rc ix1 ip1 il1 sp1 sl1 ix2 ip2 il2 sp2 sl2 : UInt64}
+    (hI : sysInvokeSignedC ix2 ip2 il2 sp2 sl2 e = .ok rc { e with mem := M })
+    (hH : CpiSeesContents sv.cpiHandler) (hh : sv.cpiHandler = e.cpiHandler) (hag : Agree sv.mem e.mem)
+    (hpre : (ix1 == 0 || (il1 != 0 && ip1 == 0) || il1 > 255) = (ix2 == 0 || (il2 != 0 && ip2 == 0) || il2 > 255))
+    (hv : cpiView sv.mem (decodeCpiInvocation sv.mem ix1 ip1 il1 sp1 sl1) =
+      cpiView e.mem (decodeCpiInvocation e.mem ix2 ip2 il2 sp2 sl2))
+    (hser : ∀ i ∈ (decodeCpiInvocation sv.mem ix1 ip1 il1 sp1 sl1).infos, SerialInfo i)
+    (hs2 : ∀ i ∈ (decodeCpiInvocation e.mem ix2 ip2 il2 sp2 sl2).infos, i.infoPtr.toNat + 24 ≤ inputStart.toNat) :
+    ∃ M', sysInvokeSignedC ix1 ip1 il1 sp1 sl1 sv = .ok rc { sv with mem := M' } ∧ Agree M' M := by
+  obtain ⟨rc', t1, t2, h1, h2, hA, e1, -⟩ := invoke_agree (s1 := sv) (s2 := e) hH hh (fun x hx => hag x hx) hpre hv hser
+    (fun i hi => (hser i hi).2.2.2.2.2) hs2
+  rw [hI] at h2
+  cases h2
+  refine ⟨t1.mem, by rw [h1, e1], fun x hx => hA x hx⟩
 
 end Spec

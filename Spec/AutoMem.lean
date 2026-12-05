@@ -105,4 +105,18 @@ macro "agree_tac" : tactic => `(tactic| (
     | apply agree_w64 | apply agree_w32 | apply agree_w16 | apply agree_w8 | apply agree_wbytes
     | with_reducible rfl)))
 
+/-- `agree_tac` for two memories built by stores of either side's own (no unfolding of a store to match another),
+ending at the same memory or at memories a hypothesis says agree. -/
+macro "agree_tac'" : tactic => `(tactic| (
+  show Agree _ _
+  repeat' (first
+    | with_reducible exact agree_refl _
+    | assumption
+    | with_reducible apply agree_w64_l (by decide) | with_reducible apply agree_w64_r (by decide)
+    | with_reducible apply agree_w32_l (by decide) | with_reducible apply agree_w32_r (by decide)
+    | with_reducible apply agree_w16_l (by decide) | with_reducible apply agree_w16_r (by decide)
+    | with_reducible apply agree_w8_l (by decide) | with_reducible apply agree_w8_r (by decide)
+    | with_reducible apply agree_w64 | with_reducible apply agree_w32 | with_reducible apply agree_w16
+    | with_reducible apply agree_w8 | with_reducible rfl)))
+
 end Spec
