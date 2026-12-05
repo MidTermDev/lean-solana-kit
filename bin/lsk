@@ -58,11 +58,9 @@ prove)
     echo "  Spec/Auto.lean). The compiled program is tested (lsk test), not proven to match its source."
     exit 3
   fi
-  mkdir -p Proof/Built build/prove/Spec/Built
+  mkdir -p Proof/Built build/prove
   node "$pk/scripts/spec-gen.mjs" "build/$n.so" "$n" > "Proof/Built/$n.lean"
-  cp "Proof/Built/$n.lean" build/prove/Spec/Built/ && cp "$pk/Spec/MulDiv.lean" build/prove/Spec/
-  (cd build/prove && node "../../$pk/scripts/proof-gen.mjs" "$n" Program Program) |
-    sed "s/^import Spec\.Built\.$n\$/import Proof.Built.$n/" > "Proof/$n.lean"
+  BUILT_DIR=Proof/Built node "$pk/scripts/proof-gen.mjs" "$n" Program Program > "Proof/$n.lean"
   if ! lake build "Proof.$n"; then
     echo "bytecode: NOT PROVEN. refine_auto could not prove this build (errors above); what it handles is listed in"
     echo "  $pk/Spec/AUTO.md. The source theorems still hold; the compiled program is tested, not proven."

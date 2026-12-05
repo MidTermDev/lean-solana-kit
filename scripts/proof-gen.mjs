@@ -2,12 +2,13 @@
 // The theorem that the build Spec/Built/NAME.lean (scripts/spec-gen.mjs) refines the Lean source NAMESPACE.entrypoint
 // (in MODULE), with its proof left to `refine_auto` (Spec/Auto.lean). What the tactic needs about this build is
 // found here, in its decoded instructions: where lean-svm's account walk was compiled (`SkipLoopAt`, each one
-// checked by the kernel).
+// checked by the kernel). BUILT_DIR (default Spec/Built) is where the build's module is, as a path from here.
 import { readFileSync } from 'fs';
 const [name, mod, ns, opt] = process.argv.slice(2);
 // laid_out: the theorem is about the inputs the runtime lays out (`RefinesOn InputLaidOut`, Spec/Layout.lean)
 const laid = opt === 'laid_out';
-const built = readFileSync(`Spec/Built/${name}.lean`, 'utf8');
+const dir = process.env.BUILT_DIR ?? 'Spec/Built';
+const built = readFileSync(`${dir}/${name}.lean`, 'utf8');
 const body = built.slice(built.indexOf(`def ${name}Is`), built.indexOf(`theorem ${name}_insns`));
 const is = [...body.matchAll(/^\s+(\..*?)[,\]]?$/gm)].map((m) => m[1]);
 const loops = [];
@@ -30,7 +31,7 @@ for (let pc = 0; pc + 12 < is.length; pc++) {
 const norm = (x, env) => x.replace(/\((\w) \+ (\d+)\)/g, (_, v, k) => env[v] + +k).replace(/\b([pq])\b/g, (_, v) => env[v])
   .replace(/0x[0-9a-f]+|\d+/g, (n) => BigInt(n).toString());
 const pattern = (name) => {
-  const def = readFileSync('Spec/MulDiv.lean', 'utf8').split(`def ${name} `)[1].split('\n\n')[0];
+  const def = readFileSync(new URL('../Spec/MulDiv.lean', import.meta.url), 'utf8').split(`def ${name} `)[1].split('\n\n')[0];
   return [...def.matchAll(/is\.getD (\(\w \+ \d+\)|\w) \.bad = (.*?)(?: ∧)?$/gm)].map((m) => [m[1], m[2]]);
 };
 const at = (pat, env) => pat.every(([i, x]) => { const k = +norm(i, env); return k < is.length && norm(is[k], env) === norm(x, env); });
@@ -125,7 +126,7 @@ const joins = [];
 const inKey = (b) => keys.some((k) => b > k.p && b < k.p + 23);
 is.forEach((x, b) => { if (x.startsWith('.jmp') && !heads.has(b) && !inKey(b) && join(b) !== null) joins.push(`${b} => ${join(b)}`); });
 console.log(`import Spec.Auto
-import Spec.Built.${name}
+import ${dir.replaceAll('/', '.')}.${name}
 import ${mod}
 
 /-! ${name}: the build refines its Lean source, proven by \`refine_auto\` (scripts/proof-gen.mjs). -/
