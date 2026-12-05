@@ -1,7 +1,8 @@
 #!/bin/sh
 # lsk: a Solana program in Lean, from a new project to a verified deployment (docs/getting-started.md).
 #
-#   new <name>          a project from templates/program: a Kit program, its proof, a LiteSVM test
+#   new <name> [--cpi]  a project from templates/program: a Kit program, its proof, a LiteSVM test
+#                       (--cpi: a payment through the System program, templates/cpi)
 #   build               check the proofs (lake build) and compile to build/<name>.so
 #   test                run the program in LiteSVM (tests/, Rust)
 #   prove               what each theorem rests on; then prove the build itself refines the Lean source
@@ -26,10 +27,11 @@ build() {
 case ${1:-} in
 new)
   n=${2:-}
-  case $n in [a-z]*) ;; *) die "usage: lsk new <name> (lower-case letters, digits, - and _)" ;; esac
+  case $n in [a-z]*) ;; *) die "usage: lsk new <name> [--cpi] (lower-case letters, digits, - and _)" ;; esac
   case $n in *[!a-z0-9_-]*) die "a name is lower-case letters, digits, - and _: $n" ;; esac
   [ ! -e "$n" ] || die "$n exists"
   cp -R "$here/../templates/program" "$n"
+  [ "${3:-}" != --cpi ] || cp -R "$here/../templates/cpi/." "$n"
   # LSK_GIT / LSK_REV: another copy of this repository, or another revision of it
   sed -e "1s/.*/name = \"$n\"/" -e "s|^git = .*|git = \"${LSK_GIT:-https://github.com/MidTermDev/lean-solana-kit}\"|" \
     -e "s|^rev = .*|rev = \"${LSK_REV:-v0.1.2}\"|" "$here/../templates/program/lakefile.toml" > "$n/lakefile.toml"
@@ -117,6 +119,6 @@ project's root, with the repository pushed and public:
 The mark says the bytes on chain are what the repository builds; the proofs say what that build does.
 EOF
   ;;
-'' | help | -h | --help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+'' | help | -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
 *) die "unknown command: $1 (lsk help)" ;;
 esac

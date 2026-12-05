@@ -67,6 +67,24 @@ theorem r64w64_far {v : UInt64} (h : Far x 8 a 8) : memReadU64 (M.w64 m a v) x =
   r64_w64_far (s := { mem := m }) h
 theorem bytesAt_w64_far {v : UInt64} {n : Nat} (h : Far x n a 8) : bytesAt (M.w64 m a v) x n = bytesAt m x n :=
   List.map_congr_left fun _ hi => mem_w64_far { mem := m } _ _ _ fun _ hj => far_ne h (List.mem_range.mp hi) hj
+/-- A read at `c + k` in the input region (`c` with room past it) is far from a write below it. -/
+theorem far_input {c k a : UInt64} {n m : Nat} (h1 : 17179869184 ≤ c.toNat) (h2 : c.toNat + 16777216 < 18446744073709551616)
+    (hk : k.toNat + n ≤ 16777216) (ha : a.toNat + m ≤ 17179869184) : Far (c + k) n a m := by
+  unfold Far; rw [UInt64.toNat_add]; have := a.toNat_lt; omega
+theorem far_input' {c k a : UInt64} {n m : Nat} (h1 : 17179869184 ≤ c.toNat)
+    (h2 : c.toNat + 16777216 < 18446744073709551616) (hk : k.toNat + n ≤ 16777216) (ha : a.toNat + m ≤ 17179869184) :
+    Far (k + c) n a m := UInt64.add_comm c k ▸ far_input h1 h2 hk ha
+/-- Two numerals far apart. -/
+theorem far_lit {x a n m : Nat} (hx : x < 2 ^ 64) (ha : a < 2 ^ 64)
+    (h : (x + n ≤ a ∨ a + m ≤ x) ∧ x + n ≤ 2 ^ 64 ∧ a + m ≤ 2 ^ 64) :
+    Far (OfNat.ofNat x) n (OfNat.ofNat a) m := by
+  unfold Far
+  have e1 : (OfNat.ofNat x : UInt64).toNat = x := by show (UInt64.ofNat x).toNat = x; simp [Nat.mod_eq_of_lt hx]
+  have e2 : (OfNat.ofNat a : UInt64).toNat = a := by show (UInt64.ofNat a).toNat = a; simp [Nat.mod_eq_of_lt ha]
+  rw [e1, e2]; exact h
+theorem far_input0 {c a : UInt64} {n m : Nat} (h1 : 17179869184 ≤ c.toNat) (h2 : c.toNat + 16777216 < 18446744073709551616)
+    (hn : n ≤ 16777216) (ha : a.toNat + m ≤ 17179869184) : Far c n a m := by
+  unfold Far; have := a.toNat_lt; omega
 theorem mr64_w64_same {v : UInt64} : memReadU64 (M.w64 m a v) a = v := r64_w64_same m a v
 theorem w8_at {v : UInt8} : M.w8 m a v x = if x == a then v else m x := rfl
 theorem w16_at {v : UInt16} : M.w16 m a v x = M.w8 (M.w8 m a v.toUInt8) (a + 1) (v >>> 8).toUInt8 x := rfl
