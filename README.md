@@ -21,12 +21,12 @@ comes through [elan](https://github.com/leanprover/elan), Lean's installer; the 
 
 ```sh
 curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-git clone --branch v0.1.2 https://github.com/MidTermDev/lean-solana-kit
+git clone --branch v0.1.3 https://github.com/MidTermDev/lean-solana-kit
 export PATH="$HOME/.elan/bin:$PWD/lean-solana-kit/bin:$PATH"
 lsk new hello && cd hello && lsk test && lsk prove   # about 5 minutes the first time; ends "bytecode: PROVEN"
 ```
 
-Clone the tag `lsk new` pins (`v0.1.2`), so that `lsk` and the kit a new project requires are the same version.
+Clone the tag `lsk new` pins (`v0.1.3`), so that `lsk` and the kit a new project requires are the same version.
 
 ## What's in it
 
