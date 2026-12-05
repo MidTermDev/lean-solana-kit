@@ -5,7 +5,7 @@ verified on Solscan. It takes one command per step: `bin/lsk` from [lean-solana-
 
 | step | command | what it does |
 |---|---|---|
-| 1 | `lsk new hello` | a project: a counter program built from Kit, its proof, a LiteSVM test |
+| 1 | `lsk new hello` | a project: a counter program built from Kit, its proof, a LiteSVM test (`--cpi`: a payment through the System program instead) |
 | 2 | `lsk build` | Lean's kernel checks every proof (`lake build`), lean-svm compiles the program to `build/hello.so` |
 | 3 | `lsk test` | runs `build/hello.so` in LiteSVM, Agave's runtime |
 | 4 | `lsk prove` | lists what each theorem rests on; then proves the compiled bytes refine the Lean source |
@@ -126,8 +126,13 @@ What to expect today:
 
 * The prover covers account checks, arithmetic, reads and writes of account data, lean-svm's account walk and its
   multiply-and-divide. It unfolds only the definitions it lists (`libDefs` in `Spec/Auto.lean`: lean-svm's
-  library and Kit's checks) and the program's own. The template is proven. It does not yet cover cross-program calls (token transfers,
-  PDA signing), loops other than those two, or internal calls with many exits. For those it fails, says
+  library and Kit's checks) and the program's own. The template is proven. Calls of other programs through lean-svm's
+  helpers (System transfers, SPL token transfers, with or without PDA seeds) are proven too, under two stated
+  assumptions: the input is laid out as the runtime lays it out (`InputLaidOut`), and a called program sees only what
+  an invocation contains (`CpiSeesContents`, [`Spec/Cpi.lean`](../Spec/Cpi.lean), argued from Agave's code, not
+  proven); the theorem is then `RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler) …`
+  (`lsk new hello --cpi` is such a program). It does not yet cover loops other than those two, or large programs
+  (hundreds of exits, such as lean-svm's DutchAuction: too slow). For those it fails, says
   `bytecode: NOT PROVEN`, points to [`Spec/AUTO.md`](../Spec/AUTO.md), and exits with status 1. The source theorems
   still hold; the bytes are then tested, not proven. Lean AMM's bytecode was proven by hand
   ([lean-amm's `Spec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/Spec/Amm)).

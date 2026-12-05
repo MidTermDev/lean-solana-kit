@@ -32,8 +32,10 @@ compiled program finishes, the Lean source exits with the same code and leaves t
 what you proved of the source holds of the bytes you deploy.
 
 Today the prover handles account checks, arithmetic, account data reads and writes, lean-svm's account walk and its
-multiply-and-divide. It does not yet handle calls to other programs (token transfers, PDA signing) or most loops;
-for those, `lsk prove` says `bytecode: NOT PROVEN` and the program is tested, not proven. What it covers and why is
+multiply-and-divide, and calls of other programs through lean-svm's helpers (System and SPL token transfers, PDA
+signing) under two stated assumptions (inputs laid out as the runtime lays them out; a called program sees only what
+an invocation contains: `CpiSeesContents`, Spec/Cpi.lean, assumed, not proven). It does not yet handle most loops or
+large programs; for those, `lsk prove` says `bytecode: NOT PROVEN` and the program is tested, not proven. What it covers and why is
 in [`Spec/AUTO.md`](Spec/AUTO.md). Theorems are about runs that finish: the compute meter and memory faults are
 outside the model.
 

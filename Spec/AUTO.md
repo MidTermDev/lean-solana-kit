@@ -71,7 +71,8 @@ trusted.
 | templates/program (`lsk new`: Kit's checks, `parseStrict2`) | proven automatically (`lsk prove`) | 13 s |
 | templates/cpi (`lsk new --cpi`: Kit's checks, `checkSystemProg`, `systemTransfer`) | proven automatically, `cpi_calls` (`lsk prove`) | 27 s |
 | SPL transfer test (Kit's `transferTokens`, and `transferTokensSigned` with PDA seeds; `parseStrict5`) | proven automatically, `cpi_calls` | 5 min |
-| CompilerRegression, Lending, DutchAuction, BondingCurve | not handled (below) | |
+| tally test (`systemTransfer`, then the source reads and writes an account's data; `requireOwner`, `parseStrict4`) | proven automatically, `cpi_calls` | 48 s |
+| CompilerRegression, DutchAuction (Lending, BondingCurve not tried) | not handled (below) | |
 
 ## Inputs as the runtime lays them out
 
@@ -81,6 +82,41 @@ and every account's data is at most 10 MiB, as for every input the runtime seria
 then derives, from the build's walk, that the instruction data lies past the first account's data (`ix_above`), and
 reads past writes the numbers keep apart see the memory before them (Spec/Far.lean, discharged by `omega`), in the
 build's facts and as the source runs. No program in `AUTO` needs it yet; CompilerRegression does (below).
+
+## Calls of other programs
+
+A build with a `sol_invoke_signed_c` is proven as `RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents
+env.cpiHandler)`. The two assumptions, stated in the theorem:
+
+* `InputLaidOut env` (Spec/Layout.lean, above): the input is as the runtime serializes it.
+* `CpiSeesContents env.cpiHandler` (Spec/Cpi.lean): on memories agreeing from the input region up, two invocations
+  with the same contents (`cpiView`: the program id's bytes, each meta's key bytes and flags, the data bytes, each
+  account info's fields but its own address, the seeds' bytes) whose account infos point where the runtime lays
+  accounts out (`SerialInfo`) get the same code, the same memory from the input region up and the same new lengths.
+  This is argued from Agave's `cpi_common` (Spec/Cpi.lean's module doc), not proven. Nothing is assumed about what
+  the called program does: the theorem holds whatever the System or Token program does with the call.
+
+How (Spec/Cpi.lean, Spec/Auto.lean):
+
+* The build's call: `invoke_step` makes its code and memory variables (`rc`, `M`), the call kept as `hI`.
+* The source's call (`srcCpi`, when the source run reaches `sysInvokeSignedC … S`): `src_invoke` answers it as the
+  build's first call not yet used, from `invoke_agree`, giving the same `rc` and a memory `M'` with `hA : Agree M' M`.
+  Its premises: the memories before the calls agree from the input region up (`agree_tac'`); the two `cpiView`s are
+  equal (`cpi_view`: each pointer read back from the stack buffer its side wrote, each read of the input region taken
+  past the other's stack stores to the memory before them, stack bytes such as the data and the seeds evaluated);
+  the source's infos are `SerialInfo` (`omega` on the accounts' places).
+* The accounts' places (`cursorRegions`): each cursor the build kept as a variable is `skipV env 0x400000008 k` for
+  its `k`, hence in the input region by `InputLaidOut`; a walk on a memory with spilled registers is the walk on the
+  input (`skipV_agree`); the build's facts read past its stack stores (`farFacts`, key comparisons too).
+* Reads past stores are decided without `omega` (`cpi_far`): two numerals by evaluation, an account's field `c + k`
+  against the stack from `c`'s region facts (`far_input`).
+* After a call, the source's reads of the input region are the build's (`agree_reads`, by `hA`).
+
+lean-svm's call helpers are unfolded as the source runs (`libDefs`): `systemTransfer`, `tokenTransferChecked`,
+`tokenTransferCheckedSigned` (through the private `cpiExecTransferChecked`), `tokenMintToSigned`, `tokenBurn`,
+`systemAllocateSigned`, `systemAssignSigned`, `tokenInitializeAccount3`, the program-id checks, and Kit's
+`transferTokens` / `transferTokensSigned`. Only the System transfer and `TransferChecked` (with and without seeds) are
+exercised by the programs above.
 
 ## Not handled
 
@@ -94,10 +130,10 @@ build's facts and as the source runs. No program in `AUTO` needs it yet; Compile
   addresses) before comparing, a write-splitting normal form for constant stores (`writeU64 a c` as 8 byte writes),
   the 32-bit lemmas in the tactic's simp sets (Spec/Alu32.lean has `sext32_and` and `add32`/`mul32` + `mov32` as
   the source's widened `UInt32` sum and product; sub, div and mod still to write).
-* **CPI** (Lending, DutchAuction, BondingCurve; the AMM): the walk and `nextCursor` calls, `zeroWords`, key
-  comparisons and mulDiv128Slow are all summarized now: the stepper crosses the whole of DutchAuction (937
-  instructions, 258 exits, 7 min), 80 exits after a `sol_invoke_signed_c`. At those, the build and the source have
-  built the instruction and account infos in different stack buffers, and the handler's result is the same only if
-  it reads them by content: the AMM's hand proof assumes `CpiSeesContents` and proves a per-call lemma
-  (Spec/Amm/TransferRefines). The automatic counterpart (state the hypothesis with `RefinesOn`, recognise each
-  invoke site's buffers, rewrite the source's call to the build's by that lemma) is not written yet.
+* **Large CPI programs** (DutchAuction; Lending and BondingCurve are of the same size and were not tried): the
+  calls themselves are handled now (above), but DutchAuction's run is too long for practical checking: stepping the
+  build to its exits takes ~15 min and ~30 GB (spec-gen's module for its 937 instructions alone takes ~25 GB to
+  check), and of its 258 exits the second already ran over 13 minutes in the source's evaluation (a refusal path
+  through the handlers' branches) before the 30-minute cap. Needed: per-handler proofs (each `@[noinline]` handler
+  proven once as a function, as Spec/Callee.lean does for small callees, instead of re-stepping it at every exit), and
+  a cheaper source evaluation on long refusal paths.
