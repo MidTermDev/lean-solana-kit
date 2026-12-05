@@ -13,7 +13,7 @@ In a project's `lakefile.toml`:
 [[require]]
 name = "lean-solana-kit"
 git = "https://github.com/MidTermDev/lean-solana-kit"
-rev = "v0.1.3"
+rev = "v0.2.0"
 ```
 
 then `import Kit` (it brings lean-svm, rev `0b534f9`, and its `lean-svm build` compiler) and use Lean 4.36

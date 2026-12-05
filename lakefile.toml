@@ -1,5 +1,5 @@
 name = "lean-solana-kit"
-version = "0.1.0"
+version = "0.2.0"
 defaultTargets = ["Kit"]
 
 # lean-svm: the compiler from Lean to sBPF, and the SolanaM library programs are written in
@@ -17,6 +17,6 @@ name = "Kit"
 [[lean_lib]]
 name = "Spec"
 # (listed one by one, so a project that requires the kit can keep its own modules under Spec/)
-globs = ["Spec.Alu32", "Spec.Auto", "Spec.AutoMem", "Spec.Callee", "Spec.Calls", "Spec.Cpi", "Spec.Far", "Spec.Halts", "Spec.Insns", "Spec.KeyEq", "Spec.Layout", "Spec.Lemmas", "Spec.Loops", "Spec.MulDiv", "Spec.Refine", "Spec.RefinesOn", "Spec.Sbpf", "Spec.SkipCall", "Spec.Tactics", "Spec.ZeroWords"]
+globs = ["Spec.Alu32", "Spec.Auto", "Spec.AutoMem", "Spec.Callee", "Spec.Calls", "Spec.Cpi", "Spec.CpiSees", "Spec.Far", "Spec.Halts", "Spec.Insns", "Spec.KeyEq", "Spec.Layout", "Spec.Lemmas", "Spec.Loops", "Spec.MulDiv", "Spec.Refine", "Spec.RefinesOn", "Spec.Sbpf", "Spec.SkipCall", "Spec.Tactics", "Spec.ZeroWords"]
 # (symbolic runs build deep terms: a larger thread stack for the kernel)
 moreLeanArgs = ["--tstack=1048576"]

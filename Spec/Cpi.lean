@@ -12,11 +12,12 @@ raw pointers: to the instruction's program id, account metas and data, to the ac
 seeds. A build and its source lay these out at different addresses (each in its own stack buffers), so the two
 can agree only for a handler that looks through the pointers rather than at them:
 
-`CpiSeesContents h`: for two memories equal from `inputStart` up (the accounts) and two invocations with the
-same contents (`cpiView`: the program id's 32 bytes; each meta's key bytes and flags; the data bytes; each
-account info's fields but its own address; the seeds' bytes) whose account infos point into the input region as
-Agave lays an account out there (`SerialInfo`), `h` answers the same code, proposes the same memory from
-`inputStart` up, and the same new length for each account info.
+`CpiSeesContents h`: take two memories equal from `inputStart` up (the accounts) and two calls decoded from them
+(`decodeCpiInvocation`, as `sol_invoke_signed_c` does) with the same contents (`cpiView`: the program id's 32 bytes;
+each meta's key bytes and flags; the data bytes; each account info's fields but its own address; the seeds' bytes),
+the account infos of both lying below the input region (in the callers' stacks) and pointing into it as Agave lays
+an account out there (`SerialInfo`). Then `h` answers the same code, proposes the same memory from `inputStart` up,
+and the same new length for each account info.
 
 This is what Agave's runtime does: `cpi_common` translates the instruction (program id, metas by the keys they
 point to, data bytes) and the signer seeds into owned values, matches the account infos to the caller's
@@ -28,12 +29,18 @@ callee's run depends on (its code, the sysvars, the transaction's other accounts
 at all, and is the same for the two runs being compared. So Agave's CPI, seen as a handler, plausibly satisfies
 `CpiSeesContents`; this is argued from its code, not proven (Agave has no formal semantics). Without
 `SerialInfo` it would not: an info pointing into the stack makes Agave read bytes the two memories need not
-share. lean-svm's `defaultCpiHandler` is meant in the same way (it reads the token and system
-instructions through the pointers); proving it of that function is left out here.
+share. Nor would it with an info lying in the input region: the new length written into it would be a difference
+there.
+
+It is an assumption about the handler, stated in every theorem that uses it. Spec/CpiSees.lean proves it of two
+handlers, so it is not empty: one that refuses every call (`refuse_sees`) and one that moves lamports between the
+first two accounts as the System program's Transfer does (`pay_sees`). It is not proven of lean-svm's
+`defaultCpiHandler` (its model of the System and SPL Token programs), which is meant in the same way: it reads the
+token and system instructions through the pointers.
 
 `invoke_agree`: two calls of `sysInvokeSignedC` on memories agreeing from `inputStart` up, with invocations of
-the same contents and account infos in the stack pointing into the input region (`SerialInfo`), return the same code and leave memories agreeing from
-`inputStart` up.
+the same contents and account infos in the stack pointing into the input region (`SerialInfo`), return the same
+code and leave memories agreeing from `inputStart` up.
 -/
 
 namespace Spec
@@ -155,13 +162,17 @@ def OwnLenWord (m p : UInt64 → UInt8) (infos : List CpiAccountInfo) (i : CpiAc
     ∀ j ∈ infos, j.lamportsPtr ≠ i.lamportsPtr → ∀ k : UInt64, k < 8 →
       cpiAccountWritable p j (i.lamportsPtr + 8 + k) = false
 
-/-- The handler sees only what a called program sees: on memories agreeing from `inputStart` up and invocations
-with the same `cpiView` whose infos are `SerialInfo`, the same code, the same proposal from `inputStart` up, and
-the same new lengths. Agave plausibly satisfies it: it reads an invocation only through `cpiView`'s contents and
-the bytes `SerialInfo` places in the input region (see the module doc). -/
+/-- The handler sees only what a called program sees: on memories agreeing from `inputStart` up and two calls
+decoded from them with the same `cpiView`, the first's infos `SerialInfo` and the second's below the input region
+(they point where the first's do, by `cpiView`): the same code, the same proposal from `inputStart` up, and the
+same new lengths. Assumed of the runtime, not proven (see the module doc); `refuse_sees` and `pay_sees`
+(Spec/CpiSees.lean) are handlers that have it. -/
 def CpiSeesContents (h : (UInt64 → UInt8) → CpiInvocation → UInt64 × (UInt64 → UInt8)) : Prop :=
-  ∀ (m1 m2 : UInt64 → UInt8) (inv1 inv2 : CpiInvocation), (∀ a : UInt64, inputStart.toNat ≤ a.toNat → m1 a = m2 a) →
-    cpiView m1 inv1 = cpiView m2 inv2 → (∀ i ∈ inv1.infos, SerialInfo i) →
+  ∀ (m1 m2 : UInt64 → UInt8) (ix1 ip1 il1 sp1 sl1 ix2 ip2 il2 sp2 sl2 : UInt64),
+    let inv1 := decodeCpiInvocation m1 ix1 ip1 il1 sp1 sl1
+    let inv2 := decodeCpiInvocation m2 ix2 ip2 il2 sp2 sl2
+    (∀ a : UInt64, inputStart.toNat ≤ a.toNat → m1 a = m2 a) → cpiView m1 inv1 = cpiView m2 inv2 →
+    (∀ i ∈ inv1.infos, SerialInfo i) → (∀ i ∈ inv2.infos, i.infoPtr.toNat + 24 ≤ inputStart.toNat) →
     (h m1 inv1).1 = (h m2 inv2).1 ∧ (∀ a : UInt64, inputStart.toNat ≤ a.toNat → (h m1 inv1).2 a = (h m2 inv2).2 a) ∧
     newLens (h m1 inv1).2 inv1.infos = newLens (h m2 inv2).2 inv2.infos
 
@@ -212,7 +223,7 @@ theorem invoke_agree {s1 s2 : SvmState} {ix1 ip1 il1 sp1 sl1 ix2 ip2 il2 sp2 sl2
   rw [hpre]
   split
   · exact ⟨1, s1, s2, rfl, rfl, hag, rfl, rfl⟩
-  · obtain ⟨hrc, hmem, hlen⟩ := hH s1.mem s2.mem _ _ hag hv hser
+  · obtain ⟨hrc, hmem, hlen⟩ := hH s1.mem s2.mem ix1 ip1 il1 sp1 sl1 ix2 ip2 il2 sp2 sl2 hag hv hser hs2
     have hv4 := congrArg (fun x => x.2.2.2.1) hv
     have key : ∀ r1 r2 : UInt64 × (UInt64 → UInt8), r1.1 = r2.1 →
         (∀ a : UInt64, inputStart.toNat ≤ a.toNat → r1.2 a = r2.2 a) →

@@ -1,0 +1,20 @@
+name = "cpi-tests"
+version = "0.1.0"
+defaultTargets = ["Tally", "Tok"]
+
+# this checkout of the kit
+[[require]]
+name = "lean-solana-kit"
+path = "../.."
+
+[[lean_lib]]
+name = "Tally"
+
+[[lean_lib]]
+name = "Tok"
+
+# Written by prove.sh, as `lsk prove` writes a project's
+[[lean_lib]]
+name = "Proof"
+globs = ["Proof.+"]
+moreLeanArgs = ["--tstack=1048576"]

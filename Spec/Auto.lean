@@ -166,7 +166,10 @@ def runT (t : TacticM Syntax) : TacticM Unit := do
     catch e => Core.setMessageLog saved; throw e
   let new ← Core.getMessageLog
   Core.setMessageLog (saved ++ new)
-  unless ok do Core.setMessageLog saved; throwError "the tactic logged an error"
+  unless ok do
+    let errs ← (new.toList.filter (·.severity matches .error)).mapM (·.toString)
+    Core.setMessageLog saved
+    throwError "the tactic logged an error:\n{"\n".intercalate errs}"
 
 /-- The first `if` of the goal, in the order the source runs (a condition with no bound variables). -/
 def headIte : TacticM (Option Expr) := withMainContext do

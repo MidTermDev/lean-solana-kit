@@ -31,7 +31,7 @@ jobs:
       - name: Kit and Spec build (Lean's kernel checks every theorem)
         run: lake build Kit Spec
       # The project requires this commit (LSK_GIT, LSK_REV), not the tag templates/program/lakefile.toml names.
-      - name: lsk new, then lsk test (LiteSVM) and lsk prove (the bytecode against its source)
+      - name: lsk new and lsk new --cpi, each then lsk test (LiteSVM) and lsk prove (the bytecode against its source)
         run: |
           export PATH="$PWD/bin:$PATH"
           cd "$RUNNER_TEMP"
@@ -40,3 +40,11 @@ jobs:
           lsk test
           lsk prove | tee prove.txt
           grep -q 'bytecode: PROVEN' prove.txt
+          # a program that calls another program: proven under the two assumptions lsk prove names
+          cd "$RUNNER_TEMP"
+          LSK_GIT="$GITHUB_WORKSPACE" LSK_REV="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" lsk new demo2 --cpi
+          cd demo2
+          lsk test
+          lsk prove | tee prove.txt
+          grep -q 'bytecode: PROVEN' prove.txt
+          grep -q CpiSeesContents prove.txt

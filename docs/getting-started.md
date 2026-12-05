@@ -26,7 +26,7 @@ verified on Solscan. It takes one command per step: `bin/lsk` from [lean-solana-
 Get `lsk`:
 
 ```sh
-git clone --branch v0.1.3 https://github.com/MidTermDev/lean-solana-kit   # the tag lsk new pins
+git clone --branch v0.2.0 https://github.com/MidTermDev/lean-solana-kit   # the tag lsk new pins
 export PATH="$PWD/lean-solana-kit/bin:$PATH"
 ```
 
@@ -126,16 +126,21 @@ What to expect today:
 
 * The prover covers account checks, arithmetic, reads and writes of account data, lean-svm's account walk and its
   multiply-and-divide. It unfolds only the definitions it lists (`libDefs` in `Spec/Auto.lean`: lean-svm's
-  library and Kit's checks) and the program's own. The template is proven. Calls of other programs through lean-svm's
-  helpers (System transfers, SPL token transfers, with or without PDA seeds) are proven too, under two stated
-  assumptions: the input is laid out as the runtime lays it out (`InputLaidOut`), and a called program sees only what
-  an invocation contains (`CpiSeesContents`, [`Spec/Cpi.lean`](../Spec/Cpi.lean), argued from Agave's code, not
-  proven); the theorem is then `RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler) …`
-  (`lsk new hello --cpi` is such a program). It does not yet cover loops other than those two, or large programs
-  (hundreds of exits, such as lean-svm's DutchAuction: too slow). For those it fails, says
-  `bytecode: NOT PROVEN`, points to [`Spec/AUTO.md`](../Spec/AUTO.md), and exits with status 1. The source theorems
-  still hold; the bytes are then tested, not proven. Lean AMM's bytecode was proven by hand
-  ([lean-amm's `Spec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/Spec/Amm)).
+  library and Kit's checks) and the program's own. The template is proven. It does not yet cover loops other than
+  the account walk and the division loop, or large programs (hundreds of exits, such as lean-svm's DutchAuction: too
+  slow). For those it fails, says `bytecode: NOT PROVEN`, points to [`Spec/AUTO.md`](../Spec/AUTO.md), and exits
+  with status 1. The source theorems still hold; the bytes are then tested, not proven. Lean AMM's bytecode was
+  proven by hand ([lean-amm's `AmmSpec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmSpec/Amm)).
+* A program that calls other programs through lean-svm's helpers (System transfers; SPL token transfers, signed by
+  the authority or by PDA seeds; `lsk new hello --cpi` is such a program) gets a theorem with two assumptions written
+  in it, `RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler) …`: the input is laid out as the
+  runtime lays it out (`InputLaidOut`, [`Spec/Layout.lean`](../Spec/Layout.lean)), and the runtime answers a call
+  from what the call contains and the accounts' bytes, not from where in its stack the caller kept the call's
+  structures (`CpiSeesContents`, [`Spec/Cpi.lean`](../Spec/Cpi.lean)). The second is an assumption about the
+  runtime, argued from Agave's code and not proven; [`Spec/CpiSees.lean`](../Spec/CpiSees.lean) proves it of two
+  model handlers, not of Agave. The theorem compares the build with the source, both making the same call; it says
+  nothing of what the called program does. These proofs cost more: the `--cpi` template about 30 s and 3.5 GB of
+  memory, a 25-line SPL transfer program about 5 minutes and 19 GB.
 * The theorem is about runs that finish: the compute meter and memory faults are outside the model.
 
 ## 5. Deploy

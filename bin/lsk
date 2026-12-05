@@ -29,12 +29,18 @@ new)
   n=${2:-}
   case $n in [a-z]*) ;; *) die "usage: lsk new <name> [--cpi] (lower-case letters, digits, - and _)" ;; esac
   case $n in *[!a-z0-9_-]*) die "a name is lower-case letters, digits, - and _: $n" ;; esac
+  case ${3:-} in '' | --cpi) ;; *) die "usage: lsk new <name> [--cpi]" ;; esac
+  [ $# -le 3 ] || die "usage: lsk new <name> [--cpi]"
   [ ! -e "$n" ] || die "$n exists"
   cp -R "$here/../templates/program" "$n"
   [ "${3:-}" != --cpi ] || cp -R "$here/../templates/cpi/." "$n"
+  # (the test crate named after the project: two projects sharing a CARGO_TARGET_DIR keep their own test binaries)
+  for f in Cargo.toml Cargo.lock; do
+    sed "s/^name = \"program-tests\"$/name = \"$n-tests\"/" "$here/../templates/program/tests/$f" > "$n/tests/$f"
+  done
   # LSK_GIT / LSK_REV: another copy of this repository, or another revision of it
   sed -e "1s/.*/name = \"$n\"/" -e "s|^git = .*|git = \"${LSK_GIT:-https://github.com/MidTermDev/lean-solana-kit}\"|" \
-    -e "s|^rev = .*|rev = \"${LSK_REV:-v0.1.3}\"|" "$here/../templates/program/lakefile.toml" > "$n/lakefile.toml"
+    -e "s|^rev = .*|rev = \"${LSK_REV:-v0.2.0}\"|" "$here/../templates/program/lakefile.toml" > "$n/lakefile.toml"
   echo "made $n/. Next: cd $n && lsk build && lsk test && lsk prove" ;;
 build) build ;;
 test)
@@ -69,12 +75,22 @@ prove)
     exit 1
   fi
   printf 'import Proof.%s\n#print axioms Spec.Auto.%s_refines\n' "$n" "$n" > build/prove/Axioms.lean
-  lake env lean build/prove/Axioms.lean
+  lake env lean build/prove/Axioms.lean > build/prove/axioms.txt || { cat build/prove/axioms.txt; die "could not check Spec.Auto.${n}_refines"; }
+  cat build/prove/axioms.txt
+  bad=$(tr -d '\n' < build/prove/axioms.txt | grep -o '\[[^]]*\]' | tr -d '[] ' | tr ',' '\n' |
+    grep -vxE 'propext|Classical\.choice|Quot\.sound' || true)
+  if [ -n "$bad" ]; then
+    echo "bytecode: NOT PROVEN. Spec.Auto.${n}_refines rests on more than Lean's three standard axioms: $bad"
+    exit 1
+  fi
   if grep -q CpiSeesContents "Proof/$n.lean"; then
-    echo "bytecode: PROVEN. Spec.Auto.${n}_refines (Proof/$n.lean): on every input laid out as the runtime lays out"
-    echo "  accounts (InputLaidOut), whenever build/$n.so finishes, Program.entrypoint exits with the same code and leaves"
-    echo "  the same bytes in the input region, provided the programs it calls see only what an invocation contains"
-    echo "  (CpiSeesContents, Spec/Cpi.lean: argued from Agave's code, assumed, not proven)."
+    echo "bytecode: PROVEN, under the two assumptions the theorem states. Spec.Auto.${n}_refines (Proof/$n.lean): on"
+    echo "  every input laid out as the runtime lays out accounts (InputLaidOut), whenever build/$n.so finishes,"
+    echo "  Program.entrypoint exits with the same code and leaves the same bytes in the input region, provided the"
+    echo "  runtime answers a call of another program from what the call contains and the accounts' bytes alone"
+    echo "  (CpiSeesContents: assumed of the runtime, argued from Agave's code, not proven). What the called program"
+    echo "  does is not specified: the build and the source make the same call. The two assumptions are defined in"
+    echo "  $pk/Spec/Layout.lean and $pk/Spec/Cpi.lean."
   else
     echo "bytecode: PROVEN. Spec.Auto.${n}_refines : Refines Built.$n Program.entrypoint (Proof/$n.lean): on every input"
     echo "  on which build/$n.so finishes, Program.entrypoint exits with the same code and leaves the same bytes in the"

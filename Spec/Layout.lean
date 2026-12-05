@@ -6,8 +6,8 @@ import Spec.Lemmas
 `Refines` speaks of every memory. Some builds agree with their source only on inputs the runtime could lay out:
 lean-svm may load the instruction data after it has stored into an account's data, which is the source's order only
 if the two do not overlap. `InputLaidOut` is what such a proof assumes, and it holds for every input the runtime
-serializes: the first account is not a duplicate, every cursor of lean-svm's account walk lies in the input region
-(well below the top of memory), and every account's data is at most 10 MiB (Solana's limit).
+serializes: the first account, if there is one, is not a duplicate, every cursor of lean-svm's account walk lies in
+the input region (well below the top of memory), and every account's data is at most 10 MiB (Solana's limit).
 
 `ix_above`: the instruction data (where the walk ends) then lies past the first account's data.
 -/
@@ -19,7 +19,7 @@ open LeanSVM
 def InRegion (a : UInt64) : Prop := 0x400000000 ≤ a.toNat ∧ a.toNat + 2 ^ 24 < 2 ^ 64
 
 def InputLaidOut (s : SvmState) : Prop :=
-  s.readU8 0x400000008 = 0xFF ∧ ∀ k ≤ (s.readU64 0x400000000).toNat,
+  (0 < (s.readU64 0x400000000).toNat → s.readU8 0x400000008 = 0xFF) ∧ ∀ k ≤ (s.readU64 0x400000000).toNat,
     InRegion (skipV s 0x400000008 k) ∧
     (k < (s.readU64 0x400000000).toNat → s.readU8 (skipV s 0x400000008 k) = 0xFF →
       (s.readU64 (skipV s 0x400000008 k + 80)).toNat ≤ 10485760)
@@ -82,7 +82,8 @@ theorem walk_above {s : SvmState} (hP : InputLaidOut s) : ∀ k, 1 ≤ k → k �
     have hr := hP.2 k (by omega)
     by_cases h0 : k = 0
     · subst h0
-      have := next_gap (s := s) (x := 0x400000008) hr.1 hP.1 (hr.2 (by omega) hP.1)
+      have h1 := hP.1 (by omega)
+      have := next_gap (s := s) (x := 0x400000008) hr.1 h1 (hr.2 (by omega) h1)
       simp only [skipV] at this ⊢
       have e : (0x400000008 : UInt64).toNat = 0x400000008 := rfl
       have e2 : (0x400000008 + 80 : UInt64) = 0x400000058 := rfl

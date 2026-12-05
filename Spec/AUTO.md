@@ -1,9 +1,8 @@
 # Refinement proofs with no proof by hand
 
-`make autoproof` builds each program in `AUTO` (Makefile) with lean-svm, writes `Spec/Built/<name>.lean`
-(scripts/spec-gen.mjs: the instruction words, decoded and checked by the kernel), then
-`Spec/Auto/<name>.lean` (scripts/proof-gen.mjs: the theorem and the facts about this build the tactic needs),
-and has Lean's kernel check
+For a program built with lean-svm, scripts/spec-gen.mjs writes the build as a Lean definition (the instruction
+words, decoded and checked by the kernel), scripts/proof-gen.mjs writes the theorem and the facts about this build
+the tactic needs, and Lean's kernel checks
 
     theorem <name>_refines : Refines Built.<name> <Module>.entrypoint := by refine_auto …
 
@@ -14,6 +13,10 @@ A build that calls other programs is proven under two stated assumptions instead
 
     theorem <name>_refines : RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler)
       Built.<name> <Module>.entrypoint := by refine_auto … cpi_calls
+
+Who runs this: `lsk prove` for a project (`Proof/Built/<name>.lean`, `Proof/<name>.lean`); tests/cpi/prove.sh for
+the two test programs in this repository; [lean-amm](https://github.com/MidTermDev/lean-amm)'s `make autoproof` for
+the programs in its Makefile's `AUTO` (lean-svm's examples and its RefProgs).
 
 ## What the generator finds in the build
 
@@ -58,30 +61,35 @@ trusted.
 
 ## Programs
 
-| program | result | check time |
-|---|---|---|
-| lean-svm Noop | proven automatically | 1 s |
-| lean-svm Counter | proven automatically | 5 s |
-| lean-svm HashCheck (sha256, clock syscalls, stack buffers) | proven automatically | 3 s |
-| RefProgs.CallTest (internal call, scratch at different stack addresses) | proven automatically | 1 s |
-| RefProgs.MulDivTest (mulDiv128Slow call, 64-step division loop) | proven automatically | 2 s |
-| RefProgs.ZeroTest (`zeroWords` over an account's data, the walk's other shape) | proven automatically | 1 s |
-| RefProgs.WalkTest (`parse4`: `nextCursor` a function, called inline and in the walk) | proven automatically | 2 s |
-| lean-svm Vault (three key comparisons, lamport transfer, log) | proven automatically | 6 s |
-| templates/program (`lsk new`: Kit's checks, `parseStrict2`) | proven automatically (`lsk prove`) | 13 s |
-| templates/cpi (`lsk new --cpi`: Kit's checks, `checkSystemProg`, `systemTransfer`) | proven automatically, `cpi_calls` (`lsk prove`) | 27 s |
-| SPL transfer test (Kit's `transferTokens`, and `transferTokensSigned` with PDA seeds; `parseStrict5`) | proven automatically, `cpi_calls` | 5 min |
-| tally test (`systemTransfer`, then the source reads and writes an account's data; `requireOwner`, `parseStrict4`) | proven automatically, `cpi_calls` | 48 s |
-| CompilerRegression, DutchAuction (Lending, BondingCurve not tried) | not handled (below) | |
+Where each is checked: the first eight by lean-amm's `make autoproof`, the templates by `lsk prove` in a new
+project (CI runs both), the two tests by `sh tests/cpi/prove.sh` (not in CI: Tok needs more memory than its runner
+has). Times are the proof's check alone, on 4 threads; memory is its peak, where measured.
+
+| program | result | check time | memory |
+|---|---|---|---|
+| lean-svm Noop | proven automatically | 1 s | |
+| lean-svm Counter | proven automatically | 5 s | |
+| lean-svm HashCheck (sha256, clock syscalls, stack buffers) | proven automatically | 3 s | |
+| RefProgs.CallTest (internal call, scratch at different stack addresses) | proven automatically | 1 s | |
+| RefProgs.MulDivTest (mulDiv128Slow call, 64-step division loop) | proven automatically | 2 s | |
+| RefProgs.ZeroTest (`zeroWords` over an account's data, the walk's other shape) | proven automatically | 1 s | |
+| RefProgs.WalkTest (`parse4`: `nextCursor` a function, called inline and in the walk) | proven automatically | 2 s | |
+| lean-svm Vault (three key comparisons, lamport transfer, log) | proven automatically | 6 s | |
+| templates/program (`lsk new`: Kit's checks, `parseStrict2`) | proven automatically | 11 s | 1.9 GB |
+| templates/cpi (`lsk new --cpi`: Kit's checks, `checkSystemProg`, `systemTransfer`) | proven automatically, `cpi_calls` | 29 s | 3.5 GB |
+| tests/cpi/Tally.lean (`systemTransfer`, then the source reads and writes an account's data; `requireOwner`, `parseStrict4`) | proven automatically, `cpi_calls` | 50 s | 4.3 GB |
+| tests/cpi/Tok.lean (Kit's `transferTokens`, and `transferTokensSigned` with PDA seeds; `parseStrict5`) | proven automatically, `cpi_calls` | 5.5 min | 19 GB |
+| CompilerRegression, DutchAuction (Lending, BondingCurve not tried) | not handled (below) | | |
 
 ## Inputs as the runtime lays them out
 
 `node scripts/proof-gen.mjs NAME MODULE NS laid_out` states `RefinesOn InputLaidOut` instead of `Refines`
-(Spec/Layout.lean): the first account is not a duplicate, every cursor of the account walk lies in the input region
-and every account's data is at most 10 MiB, as for every input the runtime serializes. At each exit `refine_auto`
+(Spec/Layout.lean): the first account, if there is one, is not a duplicate, every cursor of the account walk lies
+in the input region and every account's data is at most 10 MiB, as for every input the runtime serializes. At each exit `refine_auto`
 then derives, from the build's walk, that the instruction data lies past the first account's data (`ix_above`), and
 reads past writes the numbers keep apart see the memory before them (Spec/Far.lean, discharged by `omega`), in the
-build's facts and as the source runs. No program in `AUTO` needs it yet; CompilerRegression does (below).
+build's facts and as the source runs. Programs with calls (next section) are stated on it; of the others only
+CompilerRegression needs it (below).
 
 ## Calls of other programs
 
@@ -89,12 +97,16 @@ A build with a `sol_invoke_signed_c` is proven as `RefinesOn (fun env => InputLa
 env.cpiHandler)`. The two assumptions, stated in the theorem:
 
 * `InputLaidOut env` (Spec/Layout.lean, above): the input is as the runtime serializes it.
-* `CpiSeesContents env.cpiHandler` (Spec/Cpi.lean): on memories agreeing from the input region up, two invocations
-  with the same contents (`cpiView`: the program id's bytes, each meta's key bytes and flags, the data bytes, each
-  account info's fields but its own address, the seeds' bytes) whose account infos point where the runtime lays
-  accounts out (`SerialInfo`) get the same code, the same memory from the input region up and the same new lengths.
-  This is argued from Agave's `cpi_common` (Spec/Cpi.lean's module doc), not proven. Nothing is assumed about what
-  the called program does: the theorem holds whatever the System or Token program does with the call.
+* `CpiSeesContents env.cpiHandler` (Spec/Cpi.lean): on memories agreeing from the input region up, two calls decoded
+  from them with the same contents (`cpiView`: the program id's bytes, each meta's key bytes and flags, the data
+  bytes, each account info's fields but its own address, the seeds' bytes), whose account infos lie below the input
+  region and point where the runtime lays accounts out (`SerialInfo`), get the same code, the same memory from the
+  input region up and the same new lengths. This is an assumption about the runtime (lean-svm's `cpiHandler`, for
+  which Agave stands), argued from Agave's `cpi_common` (Spec/Cpi.lean's module doc), not proven. Spec/CpiSees.lean
+  proves it of two model handlers (`refuse_sees`: every call refused; `pay_sees`: lamports moved from the first
+  account to the second), so it is not empty; it is not proven of lean-svm's `defaultCpiHandler`. Nothing else is
+  assumed of the called program, and nothing is concluded about what it does: the theorem compares the build with
+  its source, both making the same call.
 
 How (Spec/Cpi.lean, Spec/Auto.lean):
 

@@ -1,15 +1,18 @@
 import Kit
 
 /-!
-# A payment through the System program, proven
+# A payment through the System program
 
 Accounts: 0 the payer (signs, writable); 1 the recipient (writable); 2 the System program.
 Instruction data: a u64 amount of lamports, little-endian: the payer sends it to the recipient by a call of the
 System program's `Transfer` (lean-svm's `systemTransfer`). Refused if the payer did not sign, the recipient is not
 writable, account 2 is not the System program, or the System program refuses.
 
-`lsk prove` proves the build does what `entrypoint` says, assuming of the called program only that it sees what an
-invocation contains (`CpiSeesContents`, the kit's Spec/Cpi.lean).
+Proven of the source: `checks_ok`, what the two checks before the call establish. Proven by `lsk prove`: the build
+does what `entrypoint` says, on inputs laid out as the runtime lays them out (`InputLaidOut`) and assuming the
+runtime answers a call from what the call contains and the accounts' bytes (`CpiSeesContents`, the kit's
+Spec/Cpi.lean; assumed, not proven). Tested only (tests/, in LiteSVM): that the System program then moves the
+lamports. Kit has no specification of the System program's Transfer.
 -/
 
 namespace Program
