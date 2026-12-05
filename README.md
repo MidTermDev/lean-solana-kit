@@ -13,6 +13,21 @@ lsk verify ID  # prints the steps for Solscan's verified mark (runs nothing)
 
 **[Getting started](docs/getting-started.md)**: from nothing to a proven, deployed, verified program.
 
+## Install
+
+You need Linux on x86-64 (what CI runs; macOS untested), git, curl, a POSIX shell, Node.js 18+ (for `lsk prove`) and
+Rust 1.97.1+ from [rustup](https://rustup.rs) (for `lsk test`, which compiles LiteSVM on its first run). Lean 4.36.0
+comes through [elan](https://github.com/leanprover/elan), Lean's installer; the Solana CLI 4.x is needed only to deploy.
+
+```sh
+curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+git clone --branch v0.1.2 https://github.com/MidTermDev/lean-solana-kit
+export PATH="$HOME/.elan/bin:$PWD/lean-solana-kit/bin:$PATH"
+lsk new hello && cd hello && lsk test && lsk prove   # about 5 minutes the first time; ends "bytecode: PROVEN"
+```
+
+Clone the tag `lsk new` pins (`v0.1.2`), so that `lsk` and the kit a new project requires are the same version.
+
 ## What's in it
 
 * **Kit** ([reference](docs/kit.md)): building blocks for programs (signer, writable, owner and key checks;
@@ -41,11 +56,5 @@ outside the model.
 
 [Lean AMM](https://github.com/MidTermDev/lean-amm), live on Solana mainnet: every instruction proven at the
 bytecode level against its Lean source, and verified on Solscan.
-
-## Requirements
-
-[elan](https://github.com/leanprover/elan) (Lean 4.36, fetched on first build), git, a POSIX shell; Node.js 18+ for
-`lsk prove`; Rust for `lsk test`; Solana CLI 4.x to deploy. Programs compile with
-[lean-svm](https://github.com/aeyakovenko/lean-svm).
 
 Apache-2.0 (`LICENSE`, `NOTICE`).
