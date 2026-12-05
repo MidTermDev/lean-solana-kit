@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    name: build, then a new project's test and proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.cargo-target  # LiteSVM, compiled once and cached
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # lsk new below requires this commit from this clone
+      - name: install elan (it fetches the Lean in lean-toolchain)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .lake
+            .cargo-target
+            ~/.cargo/registry
+          key: ci-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'templates/program/tests/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: ci-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'templates/program/tests/Cargo.lock') }}-
+      - name: Kit and Spec build (Lean's kernel checks every theorem)
+        run: lake build Kit Spec
+      # The project requires this commit (LSK_GIT, LSK_REV), not the tag templates/program/lakefile.toml names.
+      - name: lsk new, then lsk test (LiteSVM) and lsk prove (the bytecode against its source)
+        run: |
+          export PATH="$PWD/bin:$PATH"
+          cd "$RUNNER_TEMP"
+          LSK_GIT="$GITHUB_WORKSPACE" LSK_REV="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" lsk new demo
+          cd demo
+          lsk test
+          lsk prove | tee prove.txt
+          grep -q 'bytecode: PROVEN' prove.txt

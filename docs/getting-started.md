@@ -26,7 +26,7 @@ verified on Solscan. It takes one command per step: `bin/lsk` from [lean-solana-
 Get `lsk`:
 
 ```sh
-git clone https://github.com/MidTermDev/lean-solana-kit
+git clone --branch v0.1.3 https://github.com/MidTermDev/lean-solana-kit   # the tag lsk new pins
 export PATH="$PWD/lean-solana-kit/bin:$PATH"
 ```
 

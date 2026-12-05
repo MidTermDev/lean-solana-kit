@@ -34,7 +34,7 @@ new)
   [ "${3:-}" != --cpi ] || cp -R "$here/../templates/cpi/." "$n"
   # LSK_GIT / LSK_REV: another copy of this repository, or another revision of it
   sed -e "1s/.*/name = \"$n\"/" -e "s|^git = .*|git = \"${LSK_GIT:-https://github.com/MidTermDev/lean-solana-kit}\"|" \
-    -e "s|^rev = .*|rev = \"${LSK_REV:-v0.1.2}\"|" "$here/../templates/program/lakefile.toml" > "$n/lakefile.toml"
+    -e "s|^rev = .*|rev = \"${LSK_REV:-v0.1.3}\"|" "$here/../templates/program/lakefile.toml" > "$n/lakefile.toml"
   echo "made $n/. Next: cd $n && lsk build && lsk test && lsk prove" ;;
 build) build ;;
 test)
