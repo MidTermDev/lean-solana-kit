@@ -10,6 +10,10 @@ and has Lean's kernel check
 `Refines` (Spec/Refine.lean) has no hypotheses beyond `Loaded` (constants at 0, the source's stack at the
 build's first frame): on every input, whenever the build finishes, the source exits with the same code and leaves
 every byte of the input region as the build did. Standard axioms only (propext, Classical.choice, Quot.sound).
+A build that calls other programs is proven under two stated assumptions instead (below, "Calls of other programs"):
+
+    theorem <name>_refines : RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler)
+      Built.<name> <Module>.entrypoint := by refine_auto … cpi_calls
 
 ## What the generator finds in the build
 
@@ -24,6 +28,8 @@ every byte of the input region as the build did. Standard axioms only (propext, 
 * lean-svm's inline 32-byte key comparison (`pubkeyEq`: four word compares leaving early to one end with a flag,
   any registers): a `KeyEqAt` fact (Spec/KeyEq.lean).
 * Every branch whose two paths meet again (a diamond, diamonds inside allowed): branch ↦ meeting point.
+* Every `sol_invoke_signed_c` (`syscall 0xa22b9c85`): an `InvokeAt` fact (Spec/Cpi.lean); the theorem is then the
+  `cpi_calls` one.
 
 Each fact is checked by the kernel (`simp [SkipLoopAt]` over the per-instruction lemmas); the generator is not
 trusted.
@@ -38,6 +44,8 @@ trusted.
    At a key comparison: `key_eq` (the flag becomes `if keyEqB … then 1 else 0`, `keyEqB` the source's
    `pubkeyEq` result by `pubkeyEq_eq`).
    At a call into mulDiv128Slow: `slow_call`, a case split on Kit's copy of the source's result.
+   At a call of another program: `invoke_step` (its code and memory become variables `rc`, `M`, with the call they
+   came from as `hI`).
    At a branch that meets again: `halts_join` (one run past it; a cursor `if dup then … else …` becomes a
    variable). Any other branch: split on the jump's condition.
 3. At each exit: the source run on the same memory with the build's path facts (the account cursors kept as
@@ -45,7 +53,8 @@ trusted.
    source's own cursors as it computes them; failing that, the cursors put back) — lazily (each definition unfolds
    by a propositional rewrite only where the run has got to), splitting a test of the source the facts do not
    settle; then the memories compared from the input region up (`Agree`: scratch below it dropped on either side,
-   the same write peeled off both), contradictory paths closed by `omega`.
+   the same write peeled off both), contradictory paths closed by `omega`. Where the source calls another program,
+   its call is answered as the build's was (`src_invoke`, below), and the run goes on.
 
 ## Programs
 
@@ -60,6 +69,8 @@ trusted.
 | RefProgs.WalkTest (`parse4`: `nextCursor` a function, called inline and in the walk) | proven automatically | 2 s |
 | lean-svm Vault (three key comparisons, lamport transfer, log) | proven automatically | 6 s |
 | templates/program (`lsk new`: Kit's checks, `parseStrict2`) | proven automatically (`lsk prove`) | 13 s |
+| templates/cpi (`lsk new --cpi`: Kit's checks, `checkSystemProg`, `systemTransfer`) | proven automatically, `cpi_calls` (`lsk prove`) | 27 s |
+| SPL transfer test (Kit's `transferTokens`, and `transferTokensSigned` with PDA seeds; `parseStrict5`) | proven automatically, `cpi_calls` | 5 min |
 | CompilerRegression, Lending, DutchAuction, BondingCurve | not handled (below) | |
 
 ## Inputs as the runtime lays them out
