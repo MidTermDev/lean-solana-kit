@@ -161,8 +161,8 @@ lsk verify <PROGRAM>
 
 prints the [Lean Verify](https://leanclient.app/verify) steps. Lean Verify is a Docker image
 (`ghcr.io/midtermdev/lean-verify:4.36.0`, from [lean-Solana-client's
-`verify/`](https://github.com/MidTermDev/lean-Solana-client/tree/main/verify)) in which OtterSec's `solana-verify`
-rebuilds a Lean program from its public repository and compares it with the bytes on chain:
+`verify/`](https://github.com/MidTermDev/lean-Solana-client/tree/main/verify)) in which `solana-verify`, the tool
+OtterSec's verifier runs, rebuilds a Lean program from its public repository and compares it with the bytes on chain:
 
 ```sh
 alias lean-verify='docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/build" ghcr.io/midtermdev/lean-verify:4.36.0'
@@ -172,8 +172,8 @@ git add verify && git commit -m "Lean Verify" && git push
 lean-verify status <PROGRAM>
 ```
 
-The verifier's build runs `lake build`, so the theorems in the modules it builds are checked. The mark says the bytes on chain are what the
-repository builds; the proofs say what that build does. Neither is an audit.
+The verifier's build runs `lake build`, so the theorems in the modules it builds are checked. A verified build says the bytes on chain are what
+the repository builds; the proofs say what that build does. Neither is an audit.
 
 ## Versions
 

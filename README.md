@@ -71,7 +71,7 @@ outside the model.
 
 ## Built with it
 
-[Lean AMM](https://github.com/MidTermDev/lean-amm), live on Solana mainnet, is built with Kit's blocks. Its bytecode
-proof was written by hand, with this repository's sBPF semantics.
+[Lean AMM](https://github.com/MidTermDev/lean-amm), live on Solana mainnet, uses Kit's theorems and this repository's
+sBPF semantics in its proofs. Its bytecode proof was written by hand.
 
 Apache-2.0 (`LICENSE`, `NOTICE`).

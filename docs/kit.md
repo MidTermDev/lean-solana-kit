@@ -111,5 +111,5 @@ The call blocks also assume where the loader put things, as hypotheses of each t
   Its arithmetic is proven, and its compiled bytes are proven to match its Lean source on every run that finishes
   (`AmmSpec/Amm/AmmFinal.lean`), under stated assumptions. What each whole instruction does with accounts is tested,
   not proven.
-* `tests/refprogs`: runs the three reference programs in LiteSVM against the real SPL Token program
+* [`tests/refprogs`](https://github.com/MidTermDev/lean-amm/tree/main/tests/refprogs) (lean-amm): runs the three reference programs in LiteSVM against the real SPL Token program
   (`cargo run --release --manifest-path tests/refprogs/Cargo.toml`, after building the `.so` files into `build/`).
