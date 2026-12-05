@@ -1,0 +1,21 @@
+name = "lean-solana-kit"
+version = "0.1.0"
+defaultTargets = ["Kit"]
+
+# lean-svm: the compiler from Lean to sBPF, and the SolanaM library programs are written in
+[[require]]
+name = "lean-svm"
+git = "https://github.com/aeyakovenko/lean-svm"
+rev = "0b534f9df7dbb53c39579a1c89f827b26ae20e42"
+
+# Kit: proven building blocks for programs (docs/kit.md)
+[[lean_lib]]
+name = "Kit"
+
+# sBPF v3 as a Lean definition, what "a build refines its source" means, and refine_auto, the tactic that proves
+# it for a build (Spec/AUTO.md). Imported only by `lsk prove`'s generated proofs.
+[[lean_lib]]
+name = "Spec"
+globs = ["Spec.+"]
+# (symbolic runs build deep terms: a larger thread stack for the kernel)
+moreLeanArgs = ["--tstack=1048576"]
