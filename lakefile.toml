@@ -16,6 +16,7 @@ name = "Kit"
 # it for a build (Spec/AUTO.md). Imported only by `lsk prove`'s generated proofs.
 [[lean_lib]]
 name = "Spec"
-globs = ["Spec.+"]
+# (listed one by one, so a project that requires the kit can keep its own modules under Spec/)
+globs = ["Spec.Alu32", "Spec.Auto", "Spec.AutoMem", "Spec.Callee", "Spec.Calls", "Spec.Cpi", "Spec.Far", "Spec.Halts", "Spec.Insns", "Spec.KeyEq", "Spec.Layout", "Spec.Lemmas", "Spec.Loops", "Spec.MulDiv", "Spec.Refine", "Spec.RefinesOn", "Spec.Sbpf", "Spec.SkipCall", "Spec.Tactics", "Spec.ZeroWords"]
 # (symbolic runs build deep terms: a larger thread stack for the kernel)
 moreLeanArgs = ["--tstack=1048576"]
