@@ -1,6 +1,7 @@
 import Spec.Calls
 import Spec.AutoMem
 import Spec.Far
+import Spec.Layout
 
 /-!
 # What a called program sees
@@ -221,6 +222,33 @@ theorem invoke_agree {s1 s2 : SvmState} {ix1 ip1 il1 sp1 sl1 ix2 ip2 il2 sp2 sl2
     exact key _ _ (hrc.trans (by rw [hh])) (fun a ha => (hmem a ha).trans (by rw [hh])) (hlen.trans (by rw [hh]))
 
 /-! ## A call of another program in a build and in its source, for `refine_auto` -/
+
+/-- The account after one in the input region reads only the input region. -/
+theorem nextAcc_agree {m s : SvmState} {x : UInt64} (hag : Agree m.mem s.mem) (hx : InRegion x) :
+    nextAcc m x = nextAcc s x := by
+  obtain ⟨h1, h2⟩ := hx
+  have hb : ∀ k : Nat, k < 88 → m.mem (x + UInt64.ofNat k) = s.mem (x + UInt64.ofNat k) := fun k hk =>
+    hag _ (by rw [UInt64.le_iff_toNat_le, UInt64.toNat_add]; simp; omega)
+  have h8 : m.readU8 x = s.readU8 x := by have := hb 0 (by omega); simp at this; exact this
+  have h80 : m.readU64 (x + 80) = s.readU64 (x + 80) := Kit.readU64_congr fun k hk => by
+    have := UInt64.lt_iff_toNat_lt.mp hk; simp at this
+    have e := hb (80 + k.toNat) (by omega)
+    rwa [show x + UInt64.ofNat (80 + k.toNat) = x + 80 + k by
+      rw [UInt64.add_assoc]; congr 1] at e
+  unfold nextAcc; rw [h8, h80]
+
+/-- lean-svm's account walk on a memory agreeing with a laid-out input from the input region up (the build's, past
+stores of its stack): the same walk. -/
+theorem skipV_agree {m s : SvmState} (hP : InputLaidOut s) (hag : Agree m.mem s.mem) :
+    ∀ (n j : Nat) (c : UInt64), skipV s 0x400000008 j = c → j + n ≤ (s.readU64 0x400000000).toNat →
+      skipV m c n = skipV s c n
+  | 0, _, _, _, _ => rfl
+  | n + 1, j, c, hc, hn => by
+    have hr := (hP.2 j (by omega)).1
+    rw [hc] at hr
+    show skipV m (nextAcc m c) n = skipV s (nextAcc s c) n
+    rw [nextAcc_agree hag hr]
+    exact skipV_agree hP hag n (j + 1) _ (by rw [skipV_succ', hc]) (by omega)
 
 /-- The build calls `sol_invoke_signed_c` at `pc`. -/
 def InvokeAt (is : Array Insn) (pc : Nat) : Prop := is.getD pc .bad = .syscall 0xa22b9c85

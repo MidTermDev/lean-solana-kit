@@ -155,6 +155,6 @@ set_option maxRecDepth 200000 in
 theorem ${name}_refines : ${cpi ? 'RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler)'
   : laid ? 'RefinesOn InputLaidOut' : 'Refines'} Built.${name} ${ns}.entrypoint := by
   refine_auto ${name} ${ns} [${[...loops.map((l) => `${name}_loop_${l.pc}`), ...keys.map((k) => `${name}_key_${k.p}`), ...zeros.map((z) => `${name}_zero_${z.p}`), ...walks.map((w) => `${name}_walk_${w.pc}`), ...ncalls.map((c) => `${name}_ncall_${c.p}`), ...invokes.map((p) => `${name}_inv_${p}`)].join(', ')}]
-    [${joins.join(', ')}]${slows.length ? ` calls [${slows.map((c) => `${name}_slow_${c.q} ${name}_div_${c.p}`).join(', ')}]` : ''}${cpi ? ' cpi' : laid ? ' laid_out' : ''}
+    [${joins.join(', ')}]${slows.length ? ` calls [${slows.map((c) => `${name}_slow_${c.q} ${name}_div_${c.p}`).join(', ')}]` : ''}${cpi ? ' cpi_calls' : laid ? ' laid_out' : ''}
 
 end Spec.Auto`);

@@ -9,7 +9,7 @@ import Spec.Layout
 import Spec.Far
 import Spec.RefinesOn
 import Spec.Cpi
-import Kit.Checks
+import Kit.TokenCall
 
 /-!
 # Refinement proofs written by a tactic
@@ -178,6 +178,9 @@ theorem u8_toU64_gt (x : UInt8) (k : UInt64) (h : 255 ≤ k.toNat) : (k < x.toUI
   · intro e; rw [UInt64.lt_iff_toNat_lt] at e; simp at e; have := x.toNat_lt; omega
   · intro e; exact e.elim
 
+/-- The private definition `n` of module `mod`. -/
+def privName (mod n : Name) : Name := Name.appendCore (Name.mkNum (`_private ++ mod) 0) n
+
 /-- lean-svm's library as the source runs it: definitions unfolded, and theorems. -/
 def libDefs : Array Name := #[``SolanaM.runEntry, ``SolanaM.pure, ``SolanaM.require, ``SolanaM.fail,
   ``rawLoadU8, ``rawLoadU16, ``rawLoadU32, ``rawLoadU64, ``rawStoreU8, ``rawStoreU16, ``rawStoreU32, ``rawStoreU64,
@@ -191,8 +194,16 @@ def libDefs : Array Name := #[``SolanaM.runEntry, ``SolanaM.pure, ``SolanaM.requ
   ``AccountView.writeDataU64, ``ABI.accIsWritableOffset, ``ABI.accIsSignerOffset, ``ABI.accOwnerOffset,
   ``ABI.accKeyOffset, ``ABI.accDataLenOffset, ``ABI.accDataOffset, ``ABI.accLamportsOffset, ``Err.notEnoughAccountKeys, ``store, ``Kit.MD.mulDiv64,
   ``Input.parseStrict1, ``Input.parseStrict2, ``AccountView.requireNonDup, ``ABI.nonDupMarker, ``Kit.requireSigner,
-  ``Kit.requireWritable, ``Kit.requireKey, ``Kit.requireOwner, ``Kit.requireDistinct, ``Input.parseStrict3,
-  ``CPI.checkSystemProg, ``CPI.systemTransfer, ``CPI.writeMeta, ``CPI.writeAccountInfo, ``CPI.writeInstruction, ``ABI.accIsExecutableOffset]
+  ``Kit.requireWritable, ``Kit.requireKey, ``Kit.requireOwner, ``Kit.requireDistinct, ``Input.parse5,
+  ``Input.parse6, ``Input.parse7, ``Input.parse8, ``Input.parse9, ``Input.parseStrict3, ``Input.parseStrict4,
+  ``Input.parseStrict5, ``Input.parseStrict6, ``Input.parseStrict7, ``Input.parseStrict8, ``ABI.accIsExecutableOffset,
+  -- calls of other programs (lean-svm's CPI helpers, Kit's checked ones)
+  ``CPI.checkSystemProg, ``CPI.checkTokenProg, ``CPI.checkTokenOr2022Prog, ``CPI.writeMeta, ``CPI.writeAccountInfo,
+  ``CPI.writeInstruction, ``CPI.systemTransfer, ``CPI.tokenTransferChecked, ``CPI.tokenTransferCheckedSigned,
+  ``CPI.tokenMintToSigned, ``CPI.tokenBurn, ``CPI.systemAllocateSigned, ``CPI.systemAssignSigned,
+  ``CPI.tokenInitializeAccount3, ``Kit.transferTokens, ``Kit.transferTokensSigned,
+  privName `LeanSVM.CPI `LeanSVM.CPI.cpiExecTransferChecked, privName `LeanSVM.CPI `LeanSVM.CPI.cpiExecMintTo,
+  privName `LeanSVM.CPI `LeanSVM.CPI.writePdaSigner3]
 
 def libThms : Array Name := #[``pure_eq, ``zeroWords_apply, ``u8_toU64_gt, ``alu32_add, ``alu32_mul, ``pubkeyEq_eq, ``Kit.MD.slow_eq, `Spec.slow_sp, ``solanaBind_apply, ``andThen_ok, ``andThen_err, ``UInt64.not_lt, ``UInt64.not_le,
   ``UInt64.add_assoc, ``UInt64.add_comm, ``add_left_comm', ``fold_lits, ``sub_lit, ``UInt64.toNat_add,
@@ -202,6 +213,7 @@ def libThms : Array Name := #[``pure_eq, ``zeroWords_apply, ``u8_toU64_gt, ``alu
 has not reached (in the continuation of a bind, which `andThen_congr` keeps it from rewriting), and unfold every
 path of the program at every exit. -/
 def addUnfold (thms : SimpTheorems) (n : Name) : MetaM SimpTheorems := do
+  unless (← getEnv).contains n do throwError "no definition {n}"
   let some e ← getUnfoldEqnFor? n (nonRec := true) | return thms
   let ci ← getConstInfo e
   let pf := mkApp2 (mkConst ``id [.zero]) ci.type (mkConst e (ci.levelParams.map mkLevelParam))
@@ -263,39 +275,6 @@ def normCursors (g : MVarId) : MetaM MVarId := g.withContext do
 macro "far_tac" : tactic => `(tactic| (unfold Far; simp only [UInt64.toNat_add, UInt64.reduceToNat, Nat.reducePow,
   Nat.reduceMod, Nat.add_mod_mod, Nat.mod_add_mod] at *; omega))
 
-set_option hygiene false in
-/-- Under `InputLaidOut` (`RefinesOn`): where the build's account walk ended (`hs : skipV s c m = w`, `c` the cursor
-after the first account), the instruction data lies past the first account's data (`ix_above`); then every read past
-a write that the numbers keep apart sees the memory before it. -/
-def layoutFacts : TacticM Unit := withMainContext do
-  let lctx ← getLCtx
-  let ds ← lctx.getFVarIds.toList.filterMapM fun f => do
-    let d := lctx.get! f
-    if d.isImplementationDetail then return none
-    return some (d, ← instantiateMVars d.type)
-  let some (hP, _) := ds.find? (·.2.isAppOf ``InputLaidOut) | return
-  for (d, ty) in ds do
-    let some (_, l, w) := ty.eq? | continue
-    unless l.isAppOfArity ``skipV 3 && w.isFVar do continue
-    let c := l.getArg! 1
-    let some (hj, _) := ds.find? (fun (_, t) => match t.eq? with
-      | some (_, el, er) => er == c && el.isAppOfArity ``ite 5
-      | none => false) | continue
-    let s ← Term.exprToSyntax (l.getArg! 0)
-    let cS ← Term.exprToSyntax c
-    let hjS := mkIdent hj.userName; let hPS := mkIdent hP.userName; let dS := mkIdent d.userName
-    let st ← saveState
-    try
-      runT `(tactic| have hc0 : skipV $s 0x400000008 1 = $cS := by
-        rw [← $hjS]; show nextAcc _ _ = _; unfold nextAcc; simp [UInt64.add_comm])
-      runT `(tactic| have hix := ix_above $hPS:ident hc0 $dS:ident
-        (by have := UInt64.toNat_lt (($s).readU64 0x400000000)
-            simp only [UInt64.toNat_add, UInt64.reduceToNat, ← UInt64.toNat_inj] at *; omega) (by decide))
-      runT `(tactic| (simp only [InRegion, *] at hix; obtain ⟨hix1, hix2, hix3⟩ := hix; clear hc0))
-      runT `(tactic| try simp (disch := far_tac) only [r8_w8_far, r8_w16_far, r8_w32_far, r8_w64_far, r16_w8_far, r16_w16_far, r16_w32_far, r16_w64_far,
-        r32_w8_far, r32_w16_far, r32_w32_far, r32_w64_far, r64_w8_far, r64_w16_far, r64_w32_far, r64_w64_far] at *)
-      return
-    catch _ => st.restore
 
 /-- `Far …` between two addresses: numerals by evaluation, else as naturals by `omega` (an account's cursor `c` with
 its region facts, `cursorRegions`, in context). -/
@@ -322,16 +301,42 @@ macro "cpi_norm" : tactic => `(tactic| (
   try simp (config := { decide := true }) only [w8_at, w16_at, w32_at, w64_at, beq_self_eq_true, ite_true,
     ite_false, UInt64.reduceAdd] at ⊢))
 
+/-- The build's path facts and the goal: a read past a store the numbers keep apart (a spilled register's stack
+slot, an account's field) is a read of the memory before it (the calls' facts `hI` left as they are). -/
+def farFacts : TacticM Unit := withMainContext do
+  let mut hs := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail || d.userName == `hI || !(← isProp d.type) then continue
+    hs := hs.push (← Term.exprToSyntax d.toExpr)
+  if hs.isEmpty then return
+  runT `(tactic| try simp (disch := cpi_far) only [r8_w8_far, r8_w16_far, r8_w32_far, r8_w64_far, r16_w8_far,
+    r16_w16_far, r16_w32_far, r16_w64_far, r32_w8_far, r32_w16_far, r32_w32_far, r32_w64_far, r64_w8_far, r64_w16_far,
+    r64_w32_far, r64_w64_far, Kit.readU64_writeU64_same, UInt64.reduceAdd] at $hs*)
+
+/-- The account cursor `hj : (if s.readU8 x = 255 then … else …) = c` whose `x` is the first account or a cursor
+already placed (`known`, with how many accounts the walk has passed there), and `c` not yet placed. -/
+def nextCursorFact (known : Array (Expr × Nat)) : TacticM (Option (LocalDecl × Expr × Expr × Nat)) := withMainContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    let some (_, l, c) := ty.eq? | continue
+    unless c.isFVar && l.isAppOfArity ``ite 5 && !(known.any (·.1 == c)) do continue
+    let cond := l.getArg! 1
+    unless cond.isAppOfArity ``Eq 3 && (cond.getArg! 1).isAppOfArity ``SvmState.readU8 2 do continue
+    let x := (cond.getArg! 1).getArg! 1
+    let k? := if x.nat? == some 17179869192 then some 0 else (known.find? (·.1 == x)).map (·.2)
+    if let some k := k? then return some (d, c, x, k)
+  return none
+
 /-- Under `InputLaidOut` (`hP`): each account cursor the build kept as a variable (`hj : (if s.readU8 x = 255 then …
 else …) = c`, `x` the first account or a cursor before) is where the runtime's walk is after `k` accounts, and so
-lies in the input region: `hr : 17179869184 ≤ c.toNat ∧ c.toNat + 2^24 < 2^64`. The account count's bounds the build
-tested, as naturals. -/
-def cursorRegions : TacticM Unit := withMainContext do
+lies in the input region: `hr : 17179869184 ≤ c.toNat ∧ c.toNat + 2^24 < 2^64`; the facts read past stores with each
+(`farFacts`). The account count's bounds the build tested, as naturals. -/
+def cursorRegions : TacticM Unit := do
+  farFacts
+  withMainContext do
   let lctx ← getLCtx
-  let some hP := lctx.findDecl? fun d => if (d.type.isAppOf ``InputLaidOut) then some d else none | return
-  let env := (← instantiateMVars hP.type).getArg! 0
-  let envS ← Term.exprToSyntax env
-  let hPS ← Term.exprToSyntax hP.toExpr
+  unless lctx.any (·.type.isAppOf ``InputLaidOut) do return
   -- the account count's bounds, as naturals
   for d in lctx do
     if d.isImplementationDetail then continue
@@ -345,18 +350,13 @@ def cursorRegions : TacticM Unit := withMainContext do
     else runT `(tactic| have := ($l).mp $n)
     runT `(tactic| simp only [UInt64.reduceToNat] at this)
   let mut known : Array (Expr × Nat) := #[]
-  let base ← withMainContext do return (← getLCtx)
-  for d in base do
-    if d.isImplementationDetail then continue
-    let ty ← instantiateMVars d.type
-    let some (_, l, c) := ty.eq? | continue
-    unless c.isFVar && l.isAppOfArity ``ite 5 do continue
-    let cond := l.getArg! 1
-    unless cond.isAppOfArity ``Eq 3 && (cond.getArg! 1).isAppOfArity ``SvmState.readU8 2 do continue
-    let x := (cond.getArg! 1).getArg! 1
-    let k? := if x.nat? == some 17179869192 || x.isAppOfArity ``OfNat.ofNat 3 && (x.getArg! 1).rawNatLit? == some 17179869192 then some 0
-      else (known.find? (·.1 == x)).map (·.2)
-    let some k := k? | continue
+  for _ in [0:64] do
+    let some (d, c, x, k) ← nextCursorFact known | break
+    known := known.push (c, k + 1)
+    withMainContext do
+    let some hP := (← getLCtx).findDecl? fun d => if (d.type.isAppOf ``InputLaidOut) then some d else none | return
+    let envS ← Term.exprToSyntax ((← instantiateMVars hP.type).getArg! 0)
+    let hPS ← Term.exprToSyntax hP.toExpr
     let hjS ← Term.exprToSyntax d.toExpr
     let cS ← Term.exprToSyntax c
     let kS := Syntax.mkNumLit (toString k)
@@ -372,8 +372,29 @@ def cursorRegions : TacticM Unit := withMainContext do
           rw [skipV_succ', (by assumption : skipV $envS 0x400000008 $kS = $xS), ← $hjS]; rfl)
       runT `(tactic| have hr : 17179869184 ≤ UInt64.toNat $cS ∧ UInt64.toNat $cS + 16777216 < 18446744073709551616 := by
         rw [← (by assumption : skipV $envS 0x400000008 $k1 = $cS)]; exact (($hPS).2 $k1 (by omega)).1)
-      known := known.push (c, k + 1)
+      farFacts
     catch _ => st.restore
+  -- the walk past the accounts on the build's memory (stores to its stack before it): the walk on the input
+  withMainContext do
+  let some hP := (← getLCtx).findDecl? fun d => if (d.type.isAppOf ``InputLaidOut) then some d else none | return
+  let env ← instantiateMVars (hP.type.getArg! 0)
+  for d in ← getLCtx do
+    let ty ← instantiateMVars d.type
+    let some (_, l, _) := ty.eq? | continue
+    unless l.isAppOfArity ``skipV 3 && l.getArg! 0 != env do continue
+    let some (_, k) := known.find? (·.1 == l.getArg! 1) | continue
+    let hPS ← Term.exprToSyntax hP.toExpr
+    let (mS, cS, nS, dS) := (← Term.exprToSyntax (l.getArg! 0), ← Term.exprToSyntax (l.getArg! 1),
+      ← Term.exprToSyntax (l.getArg! 2), ← Term.exprToSyntax d.toExpr)
+    let kS := Syntax.mkNumLit (toString k)
+    let envS ← Term.exprToSyntax env
+    runT `(tactic| try (
+      have hag : Agree ($mS).mem ($envS).mem := by
+        simp only [writeU8_mem, writeU16_mem, writeU32_mem, writeU64_mem]; agree_tac'
+      have hn := skipV_agree $hPS hag $nS $kS $cS (by assumption)
+        (by simp only [UInt64.toNat_add, UInt64.reduceToNat]; omega)
+      rw [hn] at $dS:term
+      clear hn hag))
 
 set_option hygiene false in
 /-- The source's call of another program (the first `sysInvokeSignedC … S` in the goal), answered as the build's
@@ -420,6 +441,48 @@ def srcCpi : TacticM Bool := withMainContext do
   return true
 
 set_option hygiene false in
+/-- Under `InputLaidOut` (`RefinesOn`): where the build's account walk ended (`hs : skipV s c m = w`, `c` the cursor
+after the first account), the instruction data lies past the first account's data (`ix_above`); then every read past
+a write that the numbers keep apart sees the memory before it. -/
+def layoutFacts (cpi : Bool := false) : TacticM Unit := withMainContext do
+  let lctx ← getLCtx
+  let ds ← lctx.getFVarIds.toList.filterMapM fun f => do
+    let d := lctx.get! f
+    if d.isImplementationDetail then return none
+    return some (d, ← instantiateMVars d.type)
+  let some (hP, _) := ds.find? (·.2.isAppOf ``InputLaidOut) | return
+  for (d, ty) in ds do
+    let some (_, l, w) := ty.eq? | continue
+    unless l.isAppOfArity ``skipV 3 && w.isFVar do continue
+    let c := l.getArg! 1
+    let some (hj, _) := ds.find? (fun (_, t) => match t.eq? with
+      | some (_, el, er) => er == c && el.isAppOfArity ``ite 5
+      | none => false) | continue
+    let s ← Term.exprToSyntax (l.getArg! 0)
+    let cS ← Term.exprToSyntax c
+    let hjS ← Term.exprToSyntax hj.toExpr; let hPS ← Term.exprToSyntax hP.toExpr; let dS ← Term.exprToSyntax d.toExpr
+    let st ← saveState
+    try
+      -- where the walk starts: after `j` accounts (`cursorRegions`' fact), or after the first
+      if let some (hk, _) := ds.find? (fun (_, t) => match t.eq? with
+          | some (_, el, er) => er == c && el.isAppOfArity ``skipV 3 && (el.getArg! 1).nat? == some 17179869192
+          | none => false) then
+        let hkS ← Term.exprToSyntax hk.toExpr
+        runT `(tactic| have hc0 := $hkS)
+      else
+        runT `(tactic| have hc0 : skipV $s 0x400000008 1 = $cS := by
+          rw [← $hjS]; show nextAcc _ _ = _; unfold nextAcc; simp [UInt64.add_comm])
+      runT `(tactic| have hix := ix_above $hPS hc0 $dS
+        (by have := UInt64.toNat_lt (($s).readU64 0x400000000)
+            simp only [UInt64.toNat_add, UInt64.reduceToNat, ← UInt64.toNat_inj] at *; omega) (by decide))
+      runT `(tactic| (simp only [InRegion, *] at hix; obtain ⟨hix1, hix2, hix3⟩ := hix; clear hc0))
+      if cpi then farFacts; return
+      runT `(tactic| try simp (disch := far_tac) only [r8_w8_far, r8_w16_far, r8_w32_far, r8_w64_far, r16_w8_far, r16_w16_far, r16_w32_far, r16_w64_far,
+        r32_w8_far, r32_w16_far, r32_w32_far, r32_w64_far, r64_w8_far, r64_w16_far, r64_w32_far, r64_w64_far] at *)
+      return
+    catch _ => st.restore
+
+set_option hygiene false in
 /-- At an exit: the source run on the same memory, evaluated in order along the path the build took; where the
 build's facts do not settle a test of the source (it compares in another order), both ways are taken. -/
 def srcLeafWith (ns : Ident) (evalOnly subst : Bool) : TacticM Unit := do
@@ -428,8 +491,9 @@ def srcLeafWith (ns : Ident) (evalOnly subst : Bool) : TacticM Unit := do
   -- the cursors kept as variables while stepping (`hj : (if …) = c`): first left so, the source's own cursor
   -- rewritten to `c` as it is computed (else every account's cursor holds the ones before it, twice over);
   -- failing that, put back
-  layoutFacts
-  if ← withMainContext do return (← getLCtx).any (·.userName == `hI) then cursorRegions
+  let cpi ← withMainContext do return (← getLCtx).any fun d => d.type.isAppOf ``CpiSeesContents
+  if cpi then cursorRegions
+  layoutFacts cpi
   if subst then runT `(tactic| try subst_vars)
   -- (an exit code `hc : 17179869184 = r0` put in, never used as a rewrite of that numeral)
   else replaceMainGoal [← normCursors (← substLits (← getMainGoal))]
@@ -791,13 +855,13 @@ elab_rules : tactic
     symGoals loops cs (bs.zip js |>.map fun (b, j) => (b.getNat, j.getNat)) (u.map (·.getNat))
 
 /-- `Refines Built.b src`, by `auto_sym` from the build's entry, then `src_leaf` at each exit. With ` laid_out`,
-`RefinesOn InputLaidOut`; with ` cpi` (a build that calls other programs), `RefinesOn (fun env => InputLaidOut env ∧
+`RefinesOn InputLaidOut`; with ` cpi_calls` (a build that calls other programs), `RefinesOn (fun env => InputLaidOut env ∧
 CpiSeesContents env.cpiHandler)`. -/
 syntax "refine_auto " ident ident "[" term,* "]" "[" (num " => " num),* "]" (" calls " "[" (term:max term:max),* "]")?
-  (" laid_out")? (" cpi")? : tactic
+  (" laid_out")? (" cpi_calls")? : tactic
 set_option hygiene false in
 macro_rules
-  | `(tactic| refine_auto $b $ns [$ls,*] [$[$bs => $js],*] $[calls [$[$ss $ds],*]]? $[laid_out%$lo]? $[cpi%$cp]?) => do
+  | `(tactic| refine_auto $b $ns [$ls,*] [$[$bs => $js],*] $[calls [$[$ss $ds],*]]? $[laid_out%$lo]? $[cpi_calls%$cp]?) => do
     let entry := mkIdent (`Spec.Built ++ (b.getId.appendAfter "_entry"))
     let insns := mkIdent (`Spec.Built ++ (b.getId.appendAfter "_insns"))
     let ss := ss.getD #[]; let ds := ds.getD #[]

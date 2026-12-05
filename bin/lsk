@@ -68,9 +68,16 @@ prove)
   fi
   printf 'import Proof.%s\n#print axioms Spec.Auto.%s_refines\n' "$n" "$n" > build/prove/Axioms.lean
   lake env lean build/prove/Axioms.lean
-  echo "bytecode: PROVEN. Spec.Auto.${n}_refines : Refines Built.$n Program.entrypoint (Proof/$n.lean): on every input"
-  echo "  on which build/$n.so finishes, Program.entrypoint exits with the same code and leaves the same bytes in the"
-  echo "  input region (the accounts and instruction data)." ;;
+  if grep -q CpiSeesContents "Proof/$n.lean"; then
+    echo "bytecode: PROVEN. Spec.Auto.${n}_refines (Proof/$n.lean): on every input laid out as the runtime lays out"
+    echo "  accounts (InputLaidOut), whenever build/$n.so finishes, Program.entrypoint exits with the same code and leaves"
+    echo "  the same bytes in the input region, provided the programs it calls see only what an invocation contains"
+    echo "  (CpiSeesContents, Spec/Cpi.lean: argued from Agave's code, assumed, not proven)."
+  else
+    echo "bytecode: PROVEN. Spec.Auto.${n}_refines : Refines Built.$n Program.entrypoint (Proof/$n.lean): on every input"
+    echo "  on which build/$n.so finishes, Program.entrypoint exits with the same code and leaves the same bytes in the"
+    echo "  input region (the accounts and instruction data)."
+  fi ;;
 deploy)
   so=build/$(name).so
   [ -f "$so" ] || die "no $so: lsk build first"
