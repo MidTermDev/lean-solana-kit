@@ -130,7 +130,7 @@ What to expect today:
   PDA signing), loops other than those two, or internal calls with many exits. For those it fails, says
   `bytecode: NOT PROVEN`, points to [`Spec/AUTO.md`](../Spec/AUTO.md), and exits with status 1. The source theorems
   still hold; the bytes are then tested, not proven. Lean AMM's bytecode was proven by hand
-  ([lean-amm's `Spec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/Spec/Amm)).
+  ([lean-amm's `AmmSpec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmSpec/Amm)).
 * The theorem is about runs that finish: the compute meter and memory faults are outside the model.
 
 ## 5. Deploy
@@ -171,7 +171,7 @@ git add verify && git commit -m "Lean Verify" && git push
 lean-verify status <PROGRAM>
 ```
 
-The verifier's build runs `lake build`, so it checks the proofs too. The mark says the bytes on chain are what the
+The verifier's build runs `lake build`, so the theorems in the modules it builds are checked. The mark says the bytes on chain are what the
 repository builds; the proofs say what that build does. Neither is an audit.
 
 ## Versions
