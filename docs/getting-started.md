@@ -1,16 +1,17 @@
 # Getting started: a proven Solana program in Lean
 
-This guide goes from nothing to a program that is written in Lean, proven, tested in Agave's runtime, deployed and
-verified on Solscan. It takes one command per step: `bin/lsk` from [lean-solana-kit](https://github.com/MidTermDev/lean-solana-kit).
+This guide goes from nothing to a program that is written in Lean, proven and tested, and the steps to deploy it and
+get it a verified build. `bin/lsk` from [lean-solana-kit](https://github.com/MidTermDev/lean-solana-kit) gives one
+command per step; `deploy` and `verify` print the commands for you to run.
 
 | step | command | what it does |
 |---|---|---|
 | 1 | `lsk new hello` | a project: a counter program built from Kit, its proof, a LiteSVM test |
-| 2 | `lsk build` | Lean's kernel checks every proof (`lake build`), lean-svm compiles the program to `build/hello.so` |
-| 3 | `lsk test` | runs `build/hello.so` in LiteSVM, Agave's runtime |
+| 2 | `lsk build` | Lean checks the proofs in your program (`lake build`), lean-svm compiles the program to `build/hello.so` |
+| 3 | `lsk test` | runs `build/hello.so` in LiteSVM, a test runtime built from Agave's code |
 | 4 | `lsk prove` | lists what each theorem rests on; then proves the compiled bytes refine the Lean source |
 | 5 | `lsk deploy` | prints the commands that deploy it from a fresh wallet; runs nothing |
-| 6 | `lsk verify <PROGRAM>` | prints the commands that give it Solscan's verified mark; runs nothing |
+| 6 | `lsk verify <PROGRAM>` | prints the commands for a verified build; runs nothing |
 
 ## What you need
 
@@ -21,7 +22,7 @@ verified on Solscan. It takes one command per step: `bin/lsk` from [lean-solana-
 * For `lsk prove`: Node.js 18 or later.
 * For deploying: the [Solana CLI](https://docs.anza.xyz/cli/install) 4.x (3.x does not know sBPF v3, the
   format lean-svm compiles to and mainnet runs).
-* For verifying: Docker and the [solana-verify CLI](https://github.com/Ellipsis-Labs/solana-verifiable-build).
+* For verifying: Docker and the [solana-verify CLI](https://github.com/solana-foundation/solana-verifiable-build).
 
 Get `lsk`:
 

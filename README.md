@@ -1,17 +1,17 @@
 # Lean Solana Kit
 
-Write Solana programs in Lean, prove what they do, and prove the compiled program does it too.
+Write Solana programs in Lean, prove what they do, and, for small programs today, prove the compiled program does it too.
 
 ```sh
 lsk new hello && cd hello
-lsk build      # Lean's kernel checks every proof; lean-svm compiles to sBPF
-lsk test       # runs the program in LiteSVM, Agave's runtime
+lsk build      # Lean checks the proofs in your program, then lean-svm compiles it
+lsk test       # runs it in LiteSVM, a test runtime built from Agave's code
 lsk prove      # what each theorem rests on; then the compiled bytes proven against the Lean source
 lsk deploy     # prints the deploy commands for a fresh wallet (runs nothing)
-lsk verify ID  # prints the steps for Solscan's verified mark (runs nothing)
+lsk verify ID  # prints the steps for a verified build (runs nothing)
 ```
 
-**[Getting started](docs/getting-started.md)**: from nothing to a proven, deployed, verified program.
+**[Getting started](docs/getting-started.md)**: from nothing to a tested starter program with its proofs, and the steps to deploy and verify it.
 
 ## The Lean Client project
 

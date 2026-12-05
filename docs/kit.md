@@ -107,6 +107,9 @@ The call blocks also assume where the loader put things, as hypotheses of each t
 * [`RefProgs/Escrow.lean`](https://github.com/MidTermDev/lean-amm/blob/main/RefProgs/Escrow.lean) (lean-amm): lamport escrow; funds go to the taker with the maker's signature or back with the taker's.
 * [`RefProgs/TokenVault.lean`](https://github.com/MidTermDev/lean-amm/blob/main/RefProgs/TokenVault.lean) (lean-amm): SPL token vault held by a PDA; only the stored owner withdraws; the PDA signs only
   through the program's seeds.
-* [`AmmProofs/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmProofs) (lean-amm): the live Lean AMM, every instruction; `AmmProofs/Summary.lean` states all of it.
+* [`AmmProofs/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmProofs) and [`AmmSpec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmSpec/Amm) (lean-amm): the live Lean AMM.
+  Its arithmetic is proven, and its compiled bytes are proven to match its Lean source on every run that finishes
+  (`AmmSpec/Amm/AmmFinal.lean`), under stated assumptions. What each whole instruction does with accounts is tested,
+  not proven.
 * `tests/refprogs`: runs the three reference programs in LiteSVM against the real SPL Token program
   (`cargo run --release --manifest-path tests/refprogs/Cargo.toml`, after building the `.so` files into `build/`).
