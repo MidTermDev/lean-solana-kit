@@ -2,6 +2,7 @@ import Spec.Calls
 import Spec.AutoMem
 import Spec.Far
 import Spec.Layout
+import Spec.KeyEq
 
 /-!
 # What a called program sees
@@ -267,6 +268,53 @@ theorem skipV_agree {m s : SvmState} (hP : InputLaidOut s) (hag : Agree m.mem s.
     show skipV m (nextAcc m c) n = skipV s (nextAcc s c) n
     rw [nextAcc_agree hag hr]
     exact skipV_agree hP hag n (j + 1) _ (by rw [skipV_succ', hc]) (by omega)
+
+
+/-- A key comparison reads 32 bytes at each key: past stores the numbers keep apart, the memory before them. -/
+theorem keyEqB_congr {s t : SvmState} {p q : UInt64} (hp : ∀ i < 32, t.mem (p + UInt64.ofNat i) = s.mem (p + UInt64.ofNat i))
+    (hq : ∀ i < 32, t.mem (q + UInt64.ofNat i) = s.mem (q + UInt64.ofNat i)) : keyEqB t p q = keyEqB s p q := by
+  have r : ∀ x : UInt64, (∀ i < 32, t.mem (x + UInt64.ofNat i) = s.mem (x + UInt64.ofNat i)) → ∀ o : Nat, o + 8 ≤ 32 →
+      t.readU64 (x + UInt64.ofNat o) = s.readU64 (x + UInt64.ofNat o) := fun x hx o ho =>
+    read64_congr fun i hi => by
+      have := hx (o + i) (by omega)
+      rwa [UInt64.ofNat_add, ← UInt64.add_assoc] at this
+  have r0 : ∀ x, (∀ i < 32, t.mem (x + UInt64.ofNat i) = s.mem (x + UInt64.ofNat i)) → t.readU64 x = s.readU64 x :=
+    fun x hx => by simpa using r x hx 0 (by decide)
+  unfold keyEqB
+  rw [r0 p hp, r0 q hq, show p + 8 = p + UInt64.ofNat 8 from rfl, show q + 8 = q + UInt64.ofNat 8 from rfl,
+    show p + 16 = p + UInt64.ofNat 16 from rfl, show q + 16 = q + UInt64.ofNat 16 from rfl,
+    show p + 24 = p + UInt64.ofNat 24 from rfl, show q + 24 = q + UInt64.ofNat 24 from rfl,
+    r p hp 8 (by decide), r q hq 8 (by decide), r p hp 16 (by decide), r q hq 16 (by decide),
+    r p hp 24 (by decide), r q hq 24 (by decide)]
+theorem keyEqB_w8 {s : SvmState} {a p q : UInt64} {v : UInt8} (hp : Far p 32 a 1) (hq : Far q 32 a 1) :
+    keyEqB (s.writeU8 a v) p q = keyEqB s p q :=
+  keyEqB_congr (fun _ hi => mem_w8_ne _ _ _ _ (by simpa using far_ne hp hi (j := 0) (by decide))) (fun _ hi => mem_w8_ne _ _ _ _ (by simpa using far_ne hq hi (j := 0) (by decide)))
+theorem keyEqB_w16 {s : SvmState} {a p q : UInt64} {v : UInt16} (hp : Far p 32 a 2) (hq : Far q 32 a 2) :
+    keyEqB (s.writeU16 a v) p q = keyEqB s p q :=
+  keyEqB_congr (fun _ hi => mem_w16_far _ _ _ _ fun _ hj => far_ne hp hi hj) (fun _ hi => mem_w16_far _ _ _ _ fun _ hj => far_ne hq hi hj)
+theorem keyEqB_w32 {s : SvmState} {a p q : UInt64} {v : UInt32} (hp : Far p 32 a 4) (hq : Far q 32 a 4) :
+    keyEqB (s.writeU32 a v) p q = keyEqB s p q :=
+  keyEqB_congr (fun _ hi => mem_w32_far _ _ _ _ fun _ hj => far_ne hp hi hj) (fun _ hi => mem_w32_far _ _ _ _ fun _ hj => far_ne hq hi hj)
+theorem keyEqB_w64 {s : SvmState} {a p q : UInt64} {v : UInt64} (hp : Far p 32 a 8) (hq : Far q 32 a 8) :
+    keyEqB (s.writeU64 a v) p q = keyEqB s p q :=
+  keyEqB_congr (fun _ hi => mem_w64_far _ _ _ _ fun _ hj => far_ne hp hi hj) (fun _ hi => mem_w64_far _ _ _ _ fun _ hj => far_ne hq hi hj)
+
+/-! After the calls, the source's memory `M'` agrees with the build's `M` from the input region up (`hA`): its reads
+there are the build's (`Far x n 0 17179869184`: the bytes read lie in the input region). -/
+
+theorem agree_at {m n : UInt64 → UInt8} {x : UInt64} {k : Nat} (hA : Agree m n) (h : Far x k 0 17179869184) :
+    ∀ i < k, m (x + UInt64.ofNat i) = n (x + UInt64.ofNat i) := fun i hi => hA _ (by
+  obtain ⟨h1 | h1, h2, -⟩ := h <;> simp at h1
+  all_goals (rw [UInt64.le_iff_toNat_le, UInt64.toNat_add]; simp; omega))
+theorem agree_byte {m n : UInt64 → UInt8} {x : UInt64} (hA : Agree m n) (h : Far x 1 0 17179869184) : m x = n x := by
+  simpa using agree_at hA h 0 (by decide)
+theorem agree_r64 {m n : UInt64 → UInt8} {x : UInt64} (hA : Agree m n) (h : Far x 8 0 17179869184) :
+    M.r64 m x = M.r64 n x := read64_congr (s := { mem := n }) (s' := { mem := m }) (agree_at hA h)
+theorem agree_mr64 {m n : UInt64 → UInt8} {x : UInt64} (hA : Agree m n) (h : Far x 8 0 17179869184) :
+    memReadU64 m x = memReadU64 n x := agree_r64 hA h
+theorem agree_bytesAt {m n : UInt64 → UInt8} {x : UInt64} {k : Nat} (hA : Agree m n) (h : Far x k 0 17179869184) :
+    bytesAt m x k = bytesAt n x k :=
+  List.map_congr_left fun i hi => agree_at hA h i (List.mem_range.mp hi)
 
 /-- The build calls `sol_invoke_signed_c` at `pc`. -/
 def InvokeAt (is : Array Insn) (pc : Nat) : Prop := is.getD pc .bad = .syscall 0xa22b9c85

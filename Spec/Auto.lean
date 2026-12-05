@@ -166,12 +166,7 @@ def runT (t : TacticM Syntax) : TacticM Unit := do
     catch e => Core.setMessageLog saved; throw e
   let new ← Core.getMessageLog
   Core.setMessageLog (saved ++ new)
-  unless ok do
-    if let some f ← IO.getEnv "LSK_TLOG" then
-      for m in new.toList do
-        let str ← m.toString
-        IO.FS.withFile f .append fun h => h.putStrLn s!"ERRMSG {str}"
-    Core.setMessageLog saved; throwError "the tactic logged an error"
+  unless ok do Core.setMessageLog saved; throwError "the tactic logged an error"
 
 /-- The first `if` of the goal, in the order the source runs (a condition with no bound variables). -/
 def headIte : TacticM (Option Expr) := withMainContext do
@@ -289,13 +284,6 @@ macro "far_tac" : tactic => `(tactic| (unfold Far; simp only [UInt64.toNat_add, 
   Nat.reduceMod, Nat.add_mod_mod, Nat.mod_add_mod] at *; omega))
 
 
-def tlog (m : String) : TacticM Unit := do
-  if let some f ← IO.getEnv "LSK_TLOG" then
-    let t ← IO.monoMsNow
-    IO.FS.withFile f .append fun h => h.putStrLn s!"{t} {m}"
-
-elab "tlog_goal" : tactic => do tlog s!"GOAL {← ppGoal (← getMainGoal)}"
-
 /-- `Far x n a m`: two numerals, decided; an account's field `c + k` (or `c`) against a numeral below the input
 region, from `c`'s region facts in context (`cursorRegions`, `layoutFacts`). Anything else fails. -/
 elab "cpi_far" : tactic => withMainContext do
@@ -367,7 +355,8 @@ def farFacts : TacticM Unit := withMainContext do
   if hs.isEmpty then return
   runT `(tactic| try simp (disch := cpi_far) only [r8_w8_far, r8_w16_far, r8_w32_far, r8_w64_far, r16_w8_far,
     r16_w16_far, r16_w32_far, r16_w64_far, r32_w8_far, r32_w16_far, r32_w32_far, r32_w64_far, r64_w8_far, r64_w16_far,
-    r64_w32_far, r64_w64_far, Kit.readU64_writeU64_same, UInt64.reduceAdd] at $hs*)
+    r64_w32_far, r64_w64_far, Kit.readU64_writeU64_same, keyEqB_w8, keyEqB_w16, keyEqB_w32, keyEqB_w64, UInt64.add_assoc,
+    UInt64.reduceAdd] at $hs*)
 
 /-- The account cursor `hj : (if s.readU8 x = 255 then … else …) = c` whose `x` is the first account or a cursor
 already placed (`known`, with how many accounts the walk has passed there), and `c` not yet placed. -/
@@ -386,7 +375,7 @@ def nextCursorFact (known : Array (Expr × Nat)) : TacticM (Option (LocalDecl ×
 
 /-- Under `InputLaidOut` (`hP`): each account cursor the build kept as a variable (`hj : (if s.readU8 x = 255 then …
 else …) = c`, `x` the first account or a cursor before) is where the runtime's walk is after `k` accounts, and so
-lies in the input region: `hr : 17179869184 ≤ c.toNat ∧ c.toNat + 2^24 < 2^64`; the facts read past stores with each
+lies in the input region: `hr1 : 17179869184 ≤ c.toNat`, `hr2 : c.toNat + 2^24 < 2^64`; the facts read past stores with each
 (`farFacts`). The account count's bounds the build tested, as naturals. -/
 def cursorRegions : TacticM Unit := do
   farFacts
@@ -452,6 +441,20 @@ def cursorRegions : TacticM Unit := do
       rw [hn] at $dS:term
       clear hn hag))
 
+/-- After calls of other programs (`hA : Agree M' M`, the source's memory and the build's): each read of the source's
+in the input region, past the stores the numbers keep apart, is a read of the build's memory. -/
+elab "agree_reads" : tactic => withMainContext do
+  let mut ls : Array (TSyntax `Lean.Parser.Tactic.simpLemma) := #[]
+  for d in ← getLCtx do
+    if (← instantiateMVars d.type).isAppOfArity ``Agree 2 then
+      let h ← Term.exprToSyntax d.toExpr
+      ls := ls ++ #[← `(Lean.Parser.Tactic.simpLemma| agree_byte $h), ← `(Lean.Parser.Tactic.simpLemma| agree_mr64 $h),
+        ← `(Lean.Parser.Tactic.simpLemma| agree_bytesAt $h)]
+  if ls.isEmpty then return
+  runT `(tactic| try simp (disch := cpi_far) only [rd8_mem, rd64_mem, writeU8_mem, writeU16_mem, writeU32_mem,
+    writeU64_mem, mw8_far, mw16_far, mw32_far, mw64_far, r64w8_far, r64w16_far, r64w32_far, r64w64_far, mr64_w64_same,
+    bytesAt_w8_far, bytesAt_w16_far, bytesAt_w32_far, bytesAt_w64_far, $ls,*] at ⊢)
+
 /-- The memories before the two calls agree from the input region up. -/
 macro "cpi_agree" : tactic => `(tactic| (simp only [writeU8_mem, writeU16_mem, writeU32_mem, writeU64_mem]; agree_tac'))
 
@@ -475,6 +478,7 @@ macro "cpi_view" : tactic => `(tactic| (
       List.map_cons, List.map_nil, List.map_append, UInt64.reduceMul, UInt64.reduceAdd, UInt64.add_zero,
       UInt64.mul_zero, toU64_lit, UInt64.reduceOfNat])
   cpi_norm
+  agree_reads
   try simp only [infoView, bytesAt_zero, UInt8.toUInt8_toUInt64, UInt64.add_assoc, UInt64.add_comm, add_left_comm',
     fold_lits, UInt64.reduceAdd]))
 
@@ -551,7 +555,6 @@ set_option hygiene false in
 /-- At an exit: the source run on the same memory, evaluated in order along the path the build took; where the
 build's facts do not settle a test of the source (it compares in another order), both ways are taken. -/
 def srcLeafWith (ns : Ident) (evalOnly subst : Bool) : TacticM Unit := do
-  tlog "leaf"
   let laid ← withMainContext do
     return (← getLCtx).any fun d => d.userName == `hix1
   -- the cursors kept as variables while stepping (`hj : (if …) = c`): first left so, the source's own cursor
@@ -559,9 +562,7 @@ def srcLeafWith (ns : Ident) (evalOnly subst : Bool) : TacticM Unit := do
   -- failing that, put back
   let cpi ← withMainContext do return (← getLCtx).any fun d => d.type.isAppOf ``CpiSeesContents
   if cpi then cursorRegions
-  tlog "regions"
   layoutFacts cpi
-  tlog "layout"
   if subst then runT `(tactic| try subst_vars)
   -- (an exit code `hc : 17179869184 = r0` put in, never used as a rewrite of that numeral)
   else replaceMainGoal [← normCursors (← substLits (← getMainGoal))]
@@ -569,20 +570,19 @@ def srcLeafWith (ns : Ident) (evalOnly subst : Bool) : TacticM Unit := do
   runT `(tactic| try simp (config := { decide := true }) only [UInt64.add_assoc, UInt64.add_comm, add_left_comm',
     fold_lits, sub_lit, UInt64.toNat_add, ite_eq_left_iff, ite_eq_right_iff, imp_false, nextAcc, Nat.reducePow, Nat.reduceMod, Nat.reduceSub, Nat.reduceAdd, UInt64.reduceOfNat, UInt64.reduceAdd,
     UInt64.reduceToNat] at *)
-  tlog "sums"
   if (← getUnsolvedGoals).isEmpty then return
   let rec go : Nat → MVarId → TacticM (List MVarId)
     | 0, g => return [g]
     | fuel + 1, g => do
       let some g ← (try evalSrc ns.getId g catch _ => pure (some g)) | return []
-      tlog "eval"
       setGoals [g]
       if laid then runT `(tactic| try simp (disch := far_tac) only [r8_w8_far, r8_w16_far, r8_w32_far, r8_w64_far, r16_w8_far, r16_w16_far, r16_w32_far, r16_w64_far,
         r32_w8_far, r32_w16_far, r32_w32_far, r32_w64_far, r64_w8_far, r64_w16_far, r64_w32_far, r64_w64_far] at ⊢)
+      let [_] ← getUnsolvedGoals | return ← getUnsolvedGoals
+      if cpi then runT `(tactic| agree_reads)
       let [g] ← getUnsolvedGoals | return ← getUnsolvedGoals
       -- a call of another program, answered as the build's was
       if ← srcCpi then
-        tlog "cpi"
         let [g] ← getUnsolvedGoals | return ← getUnsolvedGoals
         return ← go fuel g
       let some c ← headIte | return [g]
@@ -594,21 +594,17 @@ def srcLeafWith (ns : Ident) (evalOnly subst : Bool) : TacticM Unit := do
   for g in gs do
     setGoals [← substLits g]
     runT `(tactic| try subst_vars)
-    tlog "subst"
     -- what is left: the two memories; first with the build's facts as rewrites (cheap), then with all of them
     -- simplified together
     runT `(tactic| try (simp (config := { implicitDefEqProofs := false }) [*, andThen_ok, andThen_err, rawStoreU64,
       rawLoadU64, SolanaM.pure, SolanaM.fail, UInt64.add_assoc, UInt64.add_comm, add_left_comm', fold_lits,
       writeU8_mem, writeU16_mem, writeU32_mem, writeU64_mem, writeBytes_mem]; done))
-    tlog "simp*"
     runT `(tactic| try simp_all (config := { implicitDefEqProofs := false }) [andThen_ok, andThen_err, rawStoreU64, rawLoadU64, SolanaM.pure, SolanaM.fail, UInt64.not_lt, UInt64.not_le,
       UInt64.add_assoc, UInt64.add_comm, add_left_comm', fold_lits, sub_lit, UInt64.toNat_add, nextAcc, writeU8_mem, writeU16_mem, writeU32_mem, writeU64_mem, writeBytes_mem,
       readU64_mem, readSliceVec_mem, readBytes_mem, r64_w64_same, r64_w64_disjoint])
-    tlog "simp_all"
     -- scratch at different places on the two sides: the input region, write by write
     runT `(tactic| all_goals try ((try refine ⟨?_, ?_⟩) <;> first | (simp_all; done) | (agree_tac <;>
       simp_all [UInt64.add_assoc, UInt64.add_comm, add_left_comm'])))
-    tlog "agree"
     -- a path the two sides cannot both take: comparisons that contradict, as sums of naturals
     runT `(tactic| all_goals try (simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.toNat_add,
       UInt64.toNat_ofNat, ← UInt64.toNat_inj] at *; omega))
