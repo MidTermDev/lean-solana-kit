@@ -126,9 +126,11 @@ through the compiled code symbolically against sBPF v3's semantics ([`Spec/Sbpf.
 What to expect today:
 
 * The prover covers account checks, arithmetic, reads and writes of account data, lean-svm's account walk and its
-  multiply-and-divide. It unfolds only the definitions it lists (`libDefs` in `Spec/Auto.lean`: lean-svm's
-  library and Kit's checks) and the program's own. The template is proven. It does not yet cover cross-program calls (token transfers,
-  PDA signing), loops other than those two, or internal calls with many exits. For those it fails, says
+  multiply-and-divide. It unfolds only the definitions it lists (`libDefs` in `Spec/Auto.lean`: the core of
+  lean-svm's library, Kit's five checks, and parsers for up to two strictly checked accounts; not yet Kit's
+  `checkedMul64`, `moveLamports`, `copyKey` or the token and system blocks) and the program's own. The template is
+  proven. It does not yet cover cross-program calls (token transfers, PDA signing), loops other than the account
+  walk, the division loop and the zeroing loop, or internal calls with many exits. For those it fails, says
   `bytecode: NOT PROVEN`, points to [`Spec/AUTO.md`](../Spec/AUTO.md), and exits with status 1. The source theorems
   still hold; the bytes are then tested, not proven. Lean AMM's bytecode was proven by hand
   ([lean-amm's `AmmSpec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmSpec/Amm)).
