@@ -1,17 +1,33 @@
 # Lean Solana Kit
 
-Write Solana programs in Lean, prove what they do, and prove the compiled program does it too.
+Write Solana programs in Lean, prove what they do, and, for small programs today, prove the compiled program does it too.
 
 ```sh
 lsk new hello && cd hello
-lsk build      # Lean's kernel checks every proof; lean-svm compiles to sBPF
-lsk test       # runs the program in LiteSVM, Agave's runtime
+lsk build      # Lean checks the proofs in your program, then lean-svm compiles it
+lsk test       # runs it in LiteSVM, a test runtime built from Agave's code
 lsk prove      # what each theorem rests on; then the compiled bytes proven against the Lean source
 lsk deploy     # prints the deploy commands for a fresh wallet (runs nothing)
-lsk verify ID  # prints the steps for Solscan's verified mark (runs nothing)
+lsk verify ID  # prints the steps for a verified build (runs nothing)
 ```
 
-**[Getting started](docs/getting-started.md)**: from nothing to a proven, deployed, verified program.
+**[Getting started](docs/getting-started.md)**: from nothing to a tested starter program with its proofs, and the steps to deploy and verify it.
+
+## The Lean Client project
+
+[Lean Client](https://leanclient.app) is open-source software for Solana, built around Lean 4. It has five parts, in three repositories. Each part, one level deeper: **[leanclient.app/docs](https://leanclient.app/docs)**
+
+| Part | What it is | Code | Open it |
+|---|---|---|---|
+| **The validator** | A Solana validator client written in Lean 4. A public node runs it on mainnet | [lean-Solana-client](https://github.com/MidTermDev/lean-Solana-client) | [the public node](https://leanclient.app/#node) |
+| **The compiler** (`leanc`) | Our own compiler, from a subset of Lean 4 to a Linux program. It builds the validator | [lean-Solana-client, `leanc/`](https://github.com/MidTermDev/lean-Solana-client/tree/main/leanc) | [docs](https://leanclient.app/docs#compiler) |
+| **Lean Solana Kit** | For writing Solana programs in Lean: building blocks that come with theorems, and the `lsk` command | [lean-solana-kit](https://github.com/MidTermDev/lean-solana-kit) | [docs](https://leanclient.app/docs#kit) |
+| **Lean AMM** | A token exchange and launchpad on Solana mainnet. Its on-chain program is written in Lean | [lean-amm](https://github.com/MidTermDev/lean-amm) | [amm.leanclient.app](https://amm.leanclient.app) |
+| **Lean Verify** | Verified builds for Solana programs written in Lean | [lean-Solana-client, `verify/`](https://github.com/MidTermDev/lean-Solana-client/tree/main/verify) | [leanclient.app/verify](https://leanclient.app/verify) |
+
+**You are here:** Lean Solana Kit.
+
+The kit and Lean AMM build on [lean-svm](https://github.com/aeyakovenko/lean-svm), Anatoly Yakovenko's Lean-to-sBPF compiler. Proofs and verified builds are not an audit.
 
 ## Install
 
@@ -33,7 +49,8 @@ Clone the tag `lsk new` pins (`v0.2.0`), so that `lsk` and the kit a new project
 * **Kit** ([reference](docs/kit.md)): building blocks for programs (signer, writable, owner and key checks;
   overflow-checked math; lamport moves; 128-bit multiply-and-divide; PDAs; token and system calls), each an ordinary
   `SolanaM` definition plus a theorem saying exactly what it does.
-* **`lsk`** (`bin/lsk`): one command from a new project to a verified deployment.
+* **`lsk`** (`bin/lsk`): one tool with six steps: `new`, `build`, `test`, `prove`, `deploy`, `verify`. The last two
+  print the commands and you run them.
 * **Two templates**: `templates/program` (`lsk new <name>`), a counter built from Kit, its proof, and a LiteSVM
   test; `templates/cpi` (`lsk new <name> --cpi`), a payment through the System program.
 * **The prover** (`Spec/`): sBPF v3 as a Lean definition, what "a build refines its source" means, and
@@ -51,10 +68,10 @@ also holds of every run of the compiled program that finishes, as the kit's Lean
 and its conformance fixtures), not proven equal to it. It has no compute meter and no memory faults: runs that fail
 or run out of compute are outside the theorem.
 
-Today the prover handles account checks, arithmetic, account data reads and writes, lean-svm's account walk and its
-multiply-and-divide. It does not yet handle most loops or large programs; for those, `lsk prove` says
-`bytecode: NOT PROVEN` and the program is tested, not proven. What it covers and why is in
-[`Spec/AUTO.md`](Spec/AUTO.md).
+Today the prover proves the starter programs and small programs like them: account checks, arithmetic, account data
+reads and writes, lean-svm's account walk and its multiply-and-divide, and calls of other programs (below). It does
+not yet handle most loops, large programs, or every Kit block; for those, `lsk prove` says `bytecode: NOT PROVEN`
+and the program is tested, not proven. What it covers and why is in [`Spec/AUTO.md`](Spec/AUTO.md).
 
 A program that calls other programs through lean-svm's helpers (System transfers; SPL token transfers, signed by
 the authority or by PDA seeds) can be proven the same way if it is within reach (the `--cpi` template and a
@@ -79,10 +96,11 @@ in v0.2.0.
 
 ## Built with it
 
-[Lean AMM](https://github.com/MidTermDev/lean-amm), live on Solana mainnet, is built with Kit's blocks. Its
-arithmetic is proven. Its compiled program is proven to return what its Lean source returns and leave the same
-account bytes on every run that finishes, for the inputs its theorem lists, assuming three stated properties of how
-the runtime handles calls to other programs (argued from Agave's code, not proven). That proof was written by hand,
-with this repository's sBPF semantics. What each whole instruction does with funds is tested, not proven.
+[Lean AMM](https://github.com/MidTermDev/lean-amm), live on Solana mainnet, uses Kit's theorems and this
+repository's sBPF semantics in its proofs. Its arithmetic is proven. Its compiled program is proven to return what
+its Lean source returns and leave the same account bytes on every run that finishes, for the inputs its theorem
+lists, assuming three stated properties of how the runtime handles calls to other programs (argued from Agave's
+code, not proven). That proof was written by hand. What each whole instruction does with funds is tested, not
+proven.
 
 Apache-2.0 (`LICENSE`, `NOTICE`).

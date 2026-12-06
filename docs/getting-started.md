@@ -1,16 +1,17 @@
 # Getting started: a proven Solana program in Lean
 
-This guide goes from nothing to a program that is written in Lean, proven, tested in Agave's runtime, deployed and
-verified on Solscan. It takes one command per step: `bin/lsk` from [lean-solana-kit](https://github.com/MidTermDev/lean-solana-kit).
+This guide goes from nothing to a program that is written in Lean, proven and tested, and the steps to deploy it and
+get it a verified build. `bin/lsk` from [lean-solana-kit](https://github.com/MidTermDev/lean-solana-kit) gives one
+command per step; `deploy` and `verify` print the commands for you to run.
 
 | step | command | what it does |
 |---|---|---|
 | 1 | `lsk new hello` | a project: a counter program built from Kit, its proof, a LiteSVM test (`--cpi`: a payment through the System program instead) |
-| 2 | `lsk build` | Lean's kernel checks every proof (`lake build`), lean-svm compiles the program to `build/hello.so` |
-| 3 | `lsk test` | runs `build/hello.so` in LiteSVM, Agave's runtime |
+| 2 | `lsk build` | Lean checks the proofs in your program (`lake build`), lean-svm compiles the program to `build/hello.so` |
+| 3 | `lsk test` | runs `build/hello.so` in LiteSVM, a test runtime built from Agave's code |
 | 4 | `lsk prove` | lists what each theorem rests on; then proves the compiled bytes refine the Lean source |
 | 5 | `lsk deploy` | prints the commands that deploy it from a fresh wallet; runs nothing |
-| 6 | `lsk verify <PROGRAM>` | prints the commands that give it Solscan's verified mark; runs nothing |
+| 6 | `lsk verify <PROGRAM>` | prints the commands for a verified build; runs nothing |
 
 ## What you need
 
@@ -21,7 +22,7 @@ verified on Solscan. It takes one command per step: `bin/lsk` from [lean-solana-
 * For `lsk prove`: Node.js 18 or later.
 * For deploying: the [Solana CLI](https://docs.anza.xyz/cli/install) 4.x (3.x does not know sBPF v3, the
   format lean-svm compiles to and mainnet runs).
-* For verifying: Docker and the [solana-verify CLI](https://github.com/Ellipsis-Labs/solana-verifiable-build).
+* For verifying: Docker and the [solana-verify CLI](https://github.com/solana-foundation/solana-verifiable-build).
 
 Get `lsk`:
 
@@ -127,12 +128,14 @@ compiled code symbolically against them.
 What to expect today:
 
 * The prover covers account checks, arithmetic, reads and writes of account data, lean-svm's account walk and its
-  multiply-and-divide. It unfolds only the definitions it lists (`libDefs` in `Spec/Auto.lean`: lean-svm's
-  library and Kit's checks) and the program's own. The template is proven. It does not yet cover loops other than
-  the account walk and the division loop, or large programs (hundreds of exits, such as lean-svm's DutchAuction: too
-  slow). For those it fails, says `bytecode: NOT PROVEN`, points to [`Spec/AUTO.md`](../Spec/AUTO.md), and exits
-  with status 1. The source theorems still hold; the bytes are then tested, not proven. Lean AMM's bytecode was
-  proven by hand ([lean-amm's `AmmSpec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmSpec/Amm)).
+  multiply-and-divide. It unfolds only the definitions it lists (`libDefs` in `Spec/Auto.lean`: the core of
+  lean-svm's library and its call helpers, Kit's five checks and its two token-transfer blocks, and parsers for up to
+  eight strictly checked accounts; not yet Kit's `checkedMul64`, `moveLamports` or `copyKey`) and the program's own.
+  Both templates are proven. It does not yet cover loops other than the account walk, the division loop and the
+  zeroing loop, or large programs (hundreds of exits, such as lean-svm's DutchAuction: too slow). For those it fails,
+  says `bytecode: NOT PROVEN`, points to [`Spec/AUTO.md`](../Spec/AUTO.md), and exits with status 1. The source
+  theorems still hold; the bytes are then tested, not proven. Lean AMM's bytecode was proven by hand
+  ([lean-amm's `AmmSpec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmSpec/Amm)).
 * A program that calls other programs through lean-svm's helpers (System transfers; SPL token transfers, signed by
   the authority or by PDA seeds; `lsk new hello --cpi` is such a program) gets, if within reach, a theorem with two
   assumptions written in it, `RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler) …`: the
@@ -175,8 +178,8 @@ lsk verify <PROGRAM>
 
 prints the [Lean Verify](https://leanclient.app/verify) steps. Lean Verify is a Docker image
 (`ghcr.io/midtermdev/lean-verify:4.36.0`, from [lean-Solana-client's
-`verify/`](https://github.com/MidTermDev/lean-Solana-client/tree/main/verify)) in which OtterSec's `solana-verify`
-rebuilds a Lean program from its public repository and compares it with the bytes on chain:
+`verify/`](https://github.com/MidTermDev/lean-Solana-client/tree/main/verify)) in which `solana-verify`, the tool
+OtterSec's verifier runs, rebuilds a Lean program from its public repository and compares it with the bytes on chain:
 
 ```sh
 alias lean-verify='docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/build" ghcr.io/midtermdev/lean-verify:4.36.0'
@@ -186,8 +189,8 @@ git add verify && git commit -m "Lean Verify" && git push
 lean-verify status <PROGRAM>
 ```
 
-The verifier's build runs `lake build`, so it checks the proofs too. The mark says the bytes on chain are what the
-repository builds; the proofs say what that build does. Neither is an audit.
+The verifier's build runs `lake build`, so the theorems in the modules it builds are checked. A verified build says the bytes on chain are what
+the repository builds; the proofs say what that build does. Neither is an audit.
 
 ## Versions
 
