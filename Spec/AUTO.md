@@ -102,9 +102,14 @@ env.cpiHandler)`. The two assumptions, stated in the theorem:
   bytes, each account info's fields but its own address, the seeds' bytes), whose account infos lie below the input
   region and point where the runtime lays accounts out (`SerialInfo`), get the same code, the same memory from the
   input region up and the same new lengths. This is an assumption about the runtime (lean-svm's `cpiHandler`, for
-  which Agave stands), argued from Agave's `cpi_common` (Spec/Cpi.lean's module doc), not proven. Spec/CpiSees.lean
-  proves it of two model handlers (`refuse_sees`: every call refused; `pay_sees`: lamports moved from the first
-  account to the second), so it is not empty; it is not proven of lean-svm's `defaultCpiHandler`. Nothing else is
+  which Agave stands): about Agave without its checks of where the call's structures lie (alignment, writable
+  memory, below the input region), which refuse a call and abort the transaction, so that a completed run never
+  fails one. It is argued from Agave's `cpi_common` (Spec/Cpi.lean's module doc), not proven. Spec/CpiSees.lean
+  proves it of every handler that answers from what the called program is given (`content_sees`), among them models
+  of a System transfer and of an SPL Token `TransferChecked` that move lamports and change account data on concrete
+  calls (`sys_moves`, `token_moves`), and of the handler that refuses every call (`refuse_sees`). It is false of
+  lean-svm's `defaultCpiHandler` (`default_not_sees_overlap`: its `Assign` copies from the data while writing the
+  owner; `default_not_sees_wrap`: an account near the top of memory is read at a wrapped address). Nothing else is
   assumed of the called program, and nothing is concluded about what it does: the theorem compares the build with
   its source, both making the same call.
 

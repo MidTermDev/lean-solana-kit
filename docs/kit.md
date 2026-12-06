@@ -91,8 +91,12 @@ The blocks that call other programs need assumptions about them, because lean-sv
 | `AllocateZeroSpec` | the System program: a zero-byte `Allocate` changes nothing but its own account record |
 | `AgaveSigners h cs id` | Agave's runtime: a call succeeds only if every account it asks to sign is a signer of the caller (`cs`) or derived from the seeds passed with program id `id` |
 
-They describe what Agave and the real programs do; lean-amm's `RefineRuntime.handler` implements the same rules
-executably and agreed with Agave on its refinement cases. They are assumptions, not theorems about those programs.
+They describe the common case of what Agave and the real programs do; lean-amm's `RefineRuntime.handler` implements
+the same rules executably and agreed with Agave on its refinement cases. They are assumptions, not theorems about
+those programs, and a handler meeting one refuses what it does not describe, where the real program may succeed.
+For `TransferCheckedSpecFor`, SPL Token also accepts a transfer signed by a delegate, a transfer from an account to
+itself (with no change), and moves lamports for native (wrapped SOL) accounts: a theorem under the spec does not
+cover a run that makes such a call.
 
 The call blocks also assume where the loader put things, as hypotheses of each theorem:
 

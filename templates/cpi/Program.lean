@@ -8,11 +8,12 @@ Instruction data: a u64 amount of lamports, little-endian: the payer sends it to
 System program's `Transfer` (lean-svm's `systemTransfer`). Refused if the payer did not sign, the recipient is not
 writable, account 2 is not the System program, or the System program refuses.
 
-Proven of the source: `checks_ok`, what the two checks before the call establish. Proven by `lsk prove`: the build
-does what `entrypoint` says, on inputs laid out as the runtime lays them out (`InputLaidOut`) and assuming the
-runtime answers a call from what the call contains and the accounts' bytes (`CpiSeesContents`, the kit's
-Spec/Cpi.lean; assumed, not proven). Tested only (tests/, in LiteSVM): that the System program then moves the
-lamports. Kit has no specification of the System program's Transfer.
+Proven of the source: `checks_ok`, what the two checks before the call establish. Proven by `lsk prove`: on every
+run that finishes, the build exits with the code and leaves the account bytes that `entrypoint` does, on inputs
+laid out as the runtime lays them out (`InputLaidOut`) and assuming the runtime answers a call from what the call
+contains and the accounts' bytes (`CpiSeesContents`, the kit's Spec/Cpi.lean; assumed, not proven). Tested only
+(tests/, in LiteSVM): that the System program then moves the lamports. Kit has no specification of the System
+program's Transfer.
 -/
 
 namespace Program

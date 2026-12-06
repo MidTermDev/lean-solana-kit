@@ -23,6 +23,12 @@ programs in the refinement check. The authority's signature is the signer rule's
 Delegates, frozen accounts, the Token-2022 owner check and its extensions are not modelled: a handler meeting
 this spec refuses what it does not describe.
 
+So the real token programs do not meet it as stated: SPL Token also accepts a transfer signed by the source's
+delegate (and lowers the delegated amount), accepts a transfer from an account to itself and changes nothing (this
+spec asks the destination's balance to rise by the amount), and for a native (wrapped SOL) account moves the
+lamports too. A theorem assuming the spec covers a real run through a handler that answers that run's calls as the
+token program does and refuses these: a run that makes such a call is not covered.
+
 `sysInvokeSignedC_transferChecked`: when such a call succeeds through `sysInvokeSignedC`, the checks held of the
 caller's memory, the two balances moved by exactly the amount with their total unchanged, and no other byte
 of memory changed. It assumes the two balances are apart in memory and the two accounts' data lengths are within

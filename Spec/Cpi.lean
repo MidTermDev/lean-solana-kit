@@ -19,24 +19,38 @@ the account infos of both lying below the input region (in the callers' stacks) 
 an account out there (`SerialInfo`). Then `h` answers the same code, proposes the same memory from `inputStart` up,
 and the same new length for each account info.
 
-This is what Agave's runtime does: `cpi_common` translates the instruction (program id, metas by the keys they
-point to, data bytes) and the signer seeds into owned values, matches the account infos to the caller's
-accounts by key, and runs the callee on the accounts' bytes; what comes back is written into the accounts, and
-each info's `data_len` field is updated with the account's new length. The bytes an account info points to (its
-key, lamports, owner and data) are read through its pointers; `SerialInfo` puts them in the input region, where
-the two memories agree, so nothing depends on where in the caller's stack the structures were. What else the
-callee's run depends on (its code, the sysvars, the transaction's other accounts) is not in the caller's memory
-at all, and is the same for the two runs being compared. So Agave's CPI, seen as a handler, plausibly satisfies
-`CpiSeesContents`; this is argued from its code, not proven (Agave has no formal semantics). Without
-`SerialInfo` it would not: an info pointing into the stack makes Agave read bytes the two memories need not
-share. Nor would it with an info lying in the input region: the new length written into it would be a difference
-there.
+Why it is assumed of Agave's runtime: `cpi_common` translates the instruction (program id, metas by the keys they
+point to, data bytes) and the signer seeds into owned values, matches the account infos to the caller's accounts by
+key, and runs the callee on the accounts' bytes; what comes back is written into the accounts, and each info's
+`data_len` field is updated with the account's new length. The bytes an account info points to (its key, lamports,
+owner and data) are read through its pointers; `SerialInfo` puts them in the input region, where the two memories
+agree. What else the callee's run depends on (its code, the sysvars, the transaction's other accounts) is not in
+the caller's memory at all, and is the same for the two runs being compared. Without `SerialInfo` the property
+would fail: an info pointing into the stack makes Agave read bytes the two memories need not share. It would fail
+too with an info lying in the input region: the new length written into it would be a difference there.
 
-It is an assumption about the handler, stated in every theorem that uses it. Spec/CpiSees.lean proves it of two
-handlers, so it is not empty: one that refuses every call (`refuse_sees`) and one that moves lamports between the
-first two accounts as the System program's Transfer does (`pay_sees`). It is not proven of lean-svm's
-`defaultCpiHandler` (its model of the System and SPL Token programs), which is meant in the same way: it reads the
-token and system instructions through the pointers.
+Agave also checks where the call's structures lie, and with these checks it does not have the property as stated:
+it refuses a call whose account-info array is misaligned or reaches the input region, whose infos' `data_len`
+fields are not writable, or whose instruction, metas or seeds are misaligned (solana-program-runtime 4.4.1,
+`cpi.rs`), so the same contents at two places can get two answers. A refusal there is a syscall error that aborts
+the whole transaction, as a failing callee and the memory faults outside the model do. So the handler
+the theorems assume stands for Agave without these pointer checks: on a run that completes, every call passed
+them and was answered as by that handler. That this handler has `CpiSeesContents` is argued from Agave's code, not
+proven (Agave has no formal semantics).
+
+One more difference between lean-svm and Agave: lean-svm lets a call's writes reach an account when its info's
+`is_writable` byte says so (`cpiAccountWritable`); Agave decides by the instruction account's privilege
+(`update_caller_account_info`). The build and the source of a theorem share lean-svm's rule, so the comparison is
+unaffected; a claim about which bytes a call may change holds of Agave for programs that pass infos whose writable
+byte is the account's privilege.
+
+It is an assumption about the handler, stated in every theorem that uses it. Spec/CpiSees.lean proves it of every
+handler that answers from what the called program is given (`content_sees`), of models of a System transfer and of
+an SPL Token `TransferChecked` that move lamports and change account data on concrete calls (`sys_moves`,
+`token_moves`), and of the handler that refuses every call (`refuse_sees`). It is false of lean-svm's
+`defaultCpiHandler` (its model of the System and SPL Token programs), for two reasons proven there
+(`default_not_sees_overlap`, `default_not_sees_wrap`): a theorem assuming it says nothing about runs under that
+handler.
 
 `invoke_agree`: two calls of `sysInvokeSignedC` on memories agreeing from `inputStart` up, with invocations of
 the same contents and account infos in the stack pointing into the input region (`SerialInfo`), return the same
@@ -165,8 +179,8 @@ def OwnLenWord (m p : UInt64 → UInt8) (infos : List CpiAccountInfo) (i : CpiAc
 /-- The handler sees only what a called program sees: on memories agreeing from `inputStart` up and two calls
 decoded from them with the same `cpiView`, the first's infos `SerialInfo` and the second's below the input region
 (they point where the first's do, by `cpiView`): the same code, the same proposal from `inputStart` up, and the
-same new lengths. Assumed of the runtime, not proven (see the module doc); `refuse_sees` and `pay_sees`
-(Spec/CpiSees.lean) are handlers that have it. -/
+same new lengths. Assumed of the runtime (Agave without its pointer checks), argued, not proven (see the module
+doc); Spec/CpiSees.lean proves which handlers have it. -/
 def CpiSeesContents (h : (UInt64 → UInt8) → CpiInvocation → UInt64 × (UInt64 → UInt8)) : Prop :=
   ∀ (m1 m2 : UInt64 → UInt8) (ix1 ip1 il1 sp1 sl1 ix2 ip2 il2 sp2 sl2 : UInt64),
     let inv1 := decodeCpiInvocation m1 ix1 ip1 il1 sp1 sl1

@@ -119,8 +119,10 @@ theorem hello_refines : Refines Built.hello Program.entrypoint := by
 
 `Refines` ([`Spec/Refine.lean`](../Spec/Refine.lean)): on every input on which the compiled program finishes, the
 Lean source exits with the same code and leaves the same bytes in the input region (accounts and instruction data).
-So whatever you proved of the source holds of the bytes you deploy. `refine_auto` writes the proof by stepping
-through the compiled code symbolically against sBPF v3's semantics ([`Spec/Sbpf.lean`](../Spec/Sbpf.lean)).
+So what you proved of the source about its exit code and the accounts also holds of every run of the bytes you
+deploy that finishes, as the kit's sBPF v3 semantics ([`Spec/Sbpf.lean`](../Spec/Sbpf.lean)) runs them; those
+semantics are tested against Agave, not proven equal to it. `refine_auto` writes the proof by stepping through the
+compiled code symbolically against them.
 
 What to expect today:
 
@@ -132,15 +134,18 @@ What to expect today:
   with status 1. The source theorems still hold; the bytes are then tested, not proven. Lean AMM's bytecode was
   proven by hand ([lean-amm's `AmmSpec/Amm/`](https://github.com/MidTermDev/lean-amm/tree/main/AmmSpec/Amm)).
 * A program that calls other programs through lean-svm's helpers (System transfers; SPL token transfers, signed by
-  the authority or by PDA seeds; `lsk new hello --cpi` is such a program) gets a theorem with two assumptions written
-  in it, `RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler) …`: the input is laid out as the
-  runtime lays it out (`InputLaidOut`, [`Spec/Layout.lean`](../Spec/Layout.lean)), and the runtime answers a call
-  from what the call contains and the accounts' bytes, not from where in its stack the caller kept the call's
-  structures (`CpiSeesContents`, [`Spec/Cpi.lean`](../Spec/Cpi.lean)). The second is an assumption about the
-  runtime, argued from Agave's code and not proven; [`Spec/CpiSees.lean`](../Spec/CpiSees.lean) proves it of two
-  model handlers, not of Agave. The theorem compares the build with the source, both making the same call; it says
-  nothing of what the called program does. These proofs cost more: the `--cpi` template about 30 s and 3.5 GB of
-  memory, a 25-line SPL transfer program about 5 minutes and 19 GB.
+  the authority or by PDA seeds; `lsk new hello --cpi` is such a program) gets, if within reach, a theorem with two
+  assumptions written in it, `RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler) …`: the
+  input is laid out as the runtime lays it out (`InputLaidOut`, [`Spec/Layout.lean`](../Spec/Layout.lean)), and the
+  runtime answers a call from what the call contains and the accounts' bytes, not from where in its stack the caller
+  kept the call's structures (`CpiSeesContents`, [`Spec/Cpi.lean`](../Spec/Cpi.lean)). The second is an assumption
+  about the runtime: about Agave without its checks of where those structures lie (a failed check aborts the
+  transaction, so a completed run never meets one), argued from Agave's code and not proven.
+  [`Spec/CpiSees.lean`](../Spec/CpiSees.lean) proves it of every handler that answers from what the called program
+  is given, including models of a System transfer and an SPL Token transfer; it is false of lean-svm's default
+  handler. The theorem compares the build with the source, both making the same call; it says nothing of what the
+  called program does. These proofs cost more: the `--cpi` template about 30 s and 3.5 GB of memory, a 25-line SPL
+  transfer program about 5 minutes and 19 GB.
 * The theorem is about runs that finish: the compute meter and memory faults are outside the model.
 
 ## 5. Deploy

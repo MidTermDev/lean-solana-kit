@@ -11,7 +11,8 @@ reason about it. It covers what sBPF v3 programs use: arithmetic in 64 and 32 bi
 It is the model's run of a program that finishes, without its meter and without its memory faults: memory here
 is every address, and a run is given a number of steps. Whenever the model runs a program to its end without a
 fault, this runs it to the same end (checked case by case: `SpecImage.lean`); a statement about every run here
-is therefore about every run the model, and so Agave, completes. The system calls are lean-svm's own definitions
+is therefore about every run the model completes, and so, as far as the model matches Agave (tested, not proven),
+every run Agave completes. The system calls are lean-svm's own definitions
 (`sysMemcpy`, `sysSha256`, `sysInvokeSignedC`, …), the ones its Lean source is run with: a program's calls to
 other programs are answered by the same `cpiHandler` on both sides.
 -/

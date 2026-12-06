@@ -88,14 +88,16 @@ prove)
     echo "  every input laid out as the runtime lays out accounts (InputLaidOut), whenever build/$n.so finishes,"
     echo "  Program.entrypoint exits with the same code and leaves the same bytes in the input region, provided the"
     echo "  runtime answers a call of another program from what the call contains and the accounts' bytes alone"
-    echo "  (CpiSeesContents: assumed of the runtime, argued from Agave's code, not proven). What the called program"
-    echo "  does is not specified: the build and the source make the same call. The two assumptions are defined in"
-    echo "  $pk/Spec/Layout.lean and $pk/Spec/Cpi.lean."
+    echo "  (CpiSeesContents: assumed of Agave without its checks of where the call's structures lie, argued from"
+    echo "  its code, not proven). What the called program does is not specified: the build and the source make the"
+    echo "  same call. The two assumptions are defined in $pk/Spec/Layout.lean and $pk/Spec/Cpi.lean."
   else
     echo "bytecode: PROVEN. Spec.Auto.${n}_refines : Refines Built.$n Program.entrypoint (Proof/$n.lean): on every input"
     echo "  on which build/$n.so finishes, Program.entrypoint exits with the same code and leaves the same bytes in the"
     echo "  input region (the accounts and instruction data)."
-  fi ;;
+  fi
+  echo "  Runs are as the kit's Lean semantics of sBPF v3 runs them, with no compute meter and no memory faults; those"
+  echo "  semantics ($pk/Spec/Sbpf.lean) are tested against Agave, not proven equal to it." ;;
 deploy)
   so=build/$(name).so
   [ -f "$so" ] || die "no $so: lsk build first"
