@@ -14,9 +14,14 @@ A build that calls other programs is proven under two stated assumptions instead
     theorem <name>_refines : RefinesOn (fun env => InputLaidOut env ∧ CpiSeesContents env.cpiHandler)
       Built.<name> <Module>.entrypoint := by refine_auto … cpi_calls
 
-Who runs this: `lsk prove` for a project (`Proof/Built/<name>.lean`, `Proof/<name>.lean`); tests/cpi/prove.sh for
-the two test programs in this repository; [lean-amm](https://github.com/MidTermDev/lean-amm)'s `make autoproof` for
-the programs in its Makefile's `AUTO` (lean-svm's examples and its RefProgs).
+In a [starter project](../docs/getting-started.md), run `lsk prove` from the project root. It generates
+`Proof/Built/<name>.lean` and `Proof/<name>.lean`. See the [coverage table](#programs) for times and memory use.
+
+In this repository, [`tests/cpi/prove.sh`](../tests/cpi/prove.sh) checks two examples that call other programs.
+In [lean-amm](https://github.com/Lean-Client/lean-amm), `make autoproof` checks the lean-svm examples and
+reference programs listed under `AUTO` in its [Makefile](https://github.com/Lean-Client/lean-amm/blob/main/Makefile).
+The AMM v1 program has a separate [handwritten proof](https://github.com/Lean-Client/lean-amm/blob/main/AmmSpec/Amm/AmmFinal.lean).
+See the [deployed AMM v2 evidence](https://proofs.leanclient.app/amm-v2) for v2.
 
 ## What the generator finds in the build
 
